@@ -1,0 +1,33 @@
+# game001
+
+A browser game built with Vite, TypeScript and Babylon.js (`@babylonjs/core`).
+
+Scripts: `npm start` / `npm run dev`, `npm run build`, `npm run typecheck`, `npm run lint`,
+`npm run format`. Run lint, typecheck and format before committing.
+
+## How we work
+
+### Reach a shared understanding before building
+
+- When asked to make something, do not start building straight away. Ask questions until we
+  share an understanding of what is wanted.
+- Make as few assumptions as possible. When something is unclear, ask instead of guessing.
+- Always confirm before creating a new feature, even when the request seems clear.
+
+### Record larger design decisions
+
+- For larger design questions, record the decisions and the reasoning behind them in the repo.
+- Use [OpenSpec](https://github.com/Fission-AI/OpenSpec) for this when it is needed. It is not set
+  up yet: set it up the first time it is needed, after confirming.
+
+### Workflow
+
+- Work directly on `main`. No branches or git worktrees for now.
+- Do not use subagents. Do the work in the main session.
+
+### Dependencies
+
+- Prefer vanilla TypeScript and what Babylon.js already provides.
+- A library may be added for something Babylon does not offer, but always confirm before adding
+  one. Libraries are chosen carefully, so present the options and trade-offs and let the user
+  choose.
