@@ -1,7 +1,7 @@
 /** The player's body and movement. */
 export const PLAYER_CONFIG = {
   /** Walking speed, metres per second. */
-  walkSpeed: 1.8,
+  walkSpeed: 2.3,
   /** Eye height above the floor, metres. */
   eyeHeight: 1.6,
   /** Radius of the body for wall collisions, metres. */

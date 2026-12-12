@@ -110,6 +110,51 @@ export interface CeilingTheme extends TextureBase {
   };
 }
 
+/**
+ * One kind of wall wear. Wear darkens and tints the lit wall by multiplying it: at full effect the
+ * wall is blended `strength` of the way towards `color` (white would change nothing).
+ */
+export interface WearEffect {
+  color: string;
+  /** How far towards `color` the wall goes where this wear is strongest, 0 to 1. */
+  strength: number;
+}
+
+/**
+ * Age and wear on the walls, generated per wall face and laid over the wallpaper. Distances are
+ * metres on the wall. Ragged edges use noise along the wall in world space, so they continue
+ * smoothly from one wall face to the next.
+ */
+export interface WallWearTheme {
+  /** Detail of the wear texture, pixels per metre of wall. */
+  pixelsPerMetre: number;
+  /** Border around each face in the wear texture, pixels; stops faces bleeding into each other. */
+  paddingPx: number;
+  seed: number;
+  /** How much the reach of each band wanders along its length, share of that reach, 0 to 1. */
+  raggedness: { share: number; /** Size of the wander, metres. */ scaleMetres: number };
+  /** Blotchy unevenness in every effect's strength, share, 0 to 1. */
+  blotchiness: { share: number; /** Size of the blotches, metres. */ scaleMetres: number };
+  /** Dirt and scuffs along the bottom of the wall. */
+  floorGrime: WearEffect & { heightMetres: number };
+  /** Dust and staining where the wall meets the ceiling. */
+  ceilingDust: WearEffect & { depthMetres: number };
+  /** Dust built up in corners that face inwards. */
+  insideCorners: WearEffect & { widthMetres: number };
+  /** Rubbed, scuffed edges on corners that stick out, where people brush past. */
+  outerCorners: WearEffect & {
+    widthMetres: number;
+    /** Height band where the scuffing is, metres above the floor. */
+    lowestMetres: number;
+    highestMetres: number;
+    /** Share of the effect made of horizontal scuff streaks, the rest is even rubbing, 0 to 1. */
+    streakShare: number;
+    /** Size of the streaks, metres. */
+    streakLengthMetres: number;
+    streakHeightMetres: number;
+  };
+}
+
 export interface HumTheme {
   /** Overall volume, 0 to 1. */
   volume: number;
@@ -131,6 +176,7 @@ export interface LevelTheme {
   lighting: LightingTheme;
   textures: {
     wallpaper: WallpaperTheme;
+    wallWear: WallWearTheme;
     carpet: CarpetTheme;
     ceiling: CeilingTheme;
   };
@@ -157,7 +203,7 @@ export const DEFAULT_THEME: LevelTheme = {
     fill: {
       skyColor: '#fff2cc',
       groundColor: '#8c856b',
-      intensity: 0.35,
+      intensity: 0.245,
     },
   },
   textures: {
@@ -181,6 +227,27 @@ export const DEFAULT_THEME: LevelTheme = {
         halfHeightPx: 7,
       },
       noiseAmount: 10,
+    },
+    // Every kind of wear has the same strength, so none stands out over the others.
+    wallWear: {
+      pixelsPerMetre: 64,
+      paddingPx: 4,
+      seed: 4,
+      raggedness: { share: 0.35, scaleMetres: 0.5 },
+      blotchiness: { share: 0.4, scaleMetres: 0.3 },
+      floorGrime: { color: '#4f3f26', strength: 0.4, heightMetres: 0.35 },
+      ceilingDust: { color: '#5c5238', strength: 0.4, depthMetres: 0.3 },
+      insideCorners: { color: '#55472e', strength: 0.4, widthMetres: 0.3 },
+      outerCorners: {
+        color: '#4a3e2a',
+        strength: 0.4,
+        widthMetres: 0.25,
+        lowestMetres: 0.2,
+        highestMetres: 1.5,
+        streakShare: 0.6,
+        streakLengthMetres: 0.25,
+        streakHeightMetres: 0.03,
+      },
     },
     carpet: {
       metresPerRepeat: 2,
@@ -212,7 +279,7 @@ export const DEFAULT_THEME: LevelTheme = {
       metresPerRepeat: 1.2,
       resolution: 512,
       seed: 3,
-      baseColor: '#dedac8',
+      baseColor: '#a8903c',
       tilesPerRepeat: 2,
       pits: {
         count: 5000,
@@ -220,7 +287,7 @@ export const DEFAULT_THEME: LevelTheme = {
         opacity: 0.18,
       },
       grid: {
-        color: '#c4c0b0',
+        color: '#8a7430',
         widthPx: 6,
       },
       noiseAmount: 12,

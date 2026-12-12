@@ -2,8 +2,9 @@ import type { Scene } from '@babylonjs/core/scene';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { RENDERING_CONFIG } from './config/rendering';
-import type { CarpetTheme, CeilingTheme, WallpaperTheme } from './config/theme';
-import { rgba } from './color';
+import type { CarpetTheme, CeilingTheme, WallWearTheme, WallpaperTheme } from './config/theme';
+import { color3, rgba } from './color';
+import { smoothstep, valueNoise2D } from './noise';
 import { createRandom, type Random } from './random';
 
 /**
@@ -145,4 +146,187 @@ export function createCeilingTexture(scene: Scene, theme: CeilingTheme): Dynamic
   }
 
   return toTexture('ceiling', canvas, scene);
+}
+
+/** What a wall face meets at one of its ends. */
+export type CornerKind = 'none' | 'inside' | 'outer';
+
+/** One wall face, as the wear texture needs to know it. */
+export interface WearFace {
+  lengthMetres: number;
+  heightMetres: number;
+  /** Which world axis the face runs along: 0 for x, 1 for z. */
+  axis: 0 | 1;
+  /** World coordinate of the face's start along that axis, metres. */
+  alongStart: number;
+  /** Which way the face runs along the axis from its start: +1 or -1. */
+  alongSign: number;
+  /** World coordinate of the wall line on the other axis, metres. */
+  line: number;
+  /** What the face meets at its start and at its end. */
+  corners: [CornerKind, CornerKind];
+}
+
+/** A face's area in the wear texture, as texture coordinates: start-bottom and end-top corners. */
+export interface WearRect {
+  u0: number;
+  v0: number;
+  u1: number;
+  v1: number;
+}
+
+export interface WallWear {
+  texture: DynamicTexture;
+  /** One rectangle per face, in the order the faces were given. */
+  rects: WearRect[];
+}
+
+/**
+ * Not tunables: offsets that keep the different noise patterns and walls from matching each
+ * other.
+ */
+const NOISE_CHANNEL = { ragged: 1, blotch: 2, streak: 3 } as const;
+const NOISE_DECORRELATE = { axis: 517.3, line: 37.1 } as const;
+
+/**
+ * Age and wear for every wall face, packed into one texture: grime along the floor, dust under
+ * the ceiling, dust in inside corners, and scuffing on outer corners. It is used as a
+ * multiply layer over the lit wallpaper, so white means no wear.
+ */
+export function createWallWearTexture(
+  scene: Scene,
+  theme: WallWearTheme,
+  faces: WearFace[],
+): WallWear {
+  const ppm = theme.pixelsPerMetre;
+  const pad = theme.paddingPx;
+  const slotW = Math.ceil(Math.max(...faces.map((f) => f.lengthMetres)) * ppm) + 2 * pad;
+  const slotH = Math.ceil(Math.max(...faces.map((f) => f.heightMetres)) * ppm) + 2 * pad;
+  const slotCols = Math.ceil(Math.sqrt(faces.length));
+  const slotRows = Math.ceil(faces.length / slotCols);
+  const width = slotCols * slotW;
+  const height = slotRows * slotH;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('2D canvas is not available');
+  const image = ctx.createImageData(width, height);
+  image.data.fill(255);
+
+  const tint = (hex: string) => {
+    const c = color3(hex);
+    return [c.r, c.g, c.b];
+  };
+  const effects = {
+    floor: tint(theme.floorGrime.color),
+    ceiling: tint(theme.ceilingDust.color),
+    inside: tint(theme.insideCorners.color),
+    outer: tint(theme.outerCorners.color),
+  };
+  const noise = (x: number, y: number, channel: number) =>
+    valueNoise2D(x, y, theme.seed * 16 + channel);
+  /** A factor around 1 that varies by up to ±share. */
+  const vary = (n: number, share: number) => 1 + share * (n * 2 - 1);
+
+  const rects: WearRect[] = [];
+
+  faces.forEach((face, index) => {
+    const { lengthMetres: len, heightMetres: h } = face;
+    const slotX = (index % slotCols) * slotW;
+    const slotY = Math.floor(index / slotCols) * slotH;
+    const lineKey = face.line * NOISE_DECORRELATE.line + face.axis * NOISE_DECORRELATE.axis;
+    const { raggedness: rag, blotchiness: blotch } = theme;
+
+    const cornerEnds = face.corners.map((kind, end) => ({
+      kind,
+      along: face.alongStart + face.alongSign * (end === 0 ? 0 : len),
+    }));
+
+    const faceW = len * ppm;
+    const faceH = h * ppm;
+    for (let py = slotY; py < slotY + slotH; py++) {
+      // Padding repeats the face's edge pixels, by clamping to the face.
+      const y = Math.min(h, Math.max(0, h - (py - slotY - pad + 0.5) / ppm));
+      for (let px = slotX; px < slotX + slotW; px++) {
+        const t = Math.min(len, Math.max(0, (px - slotX - pad + 0.5) / ppm));
+        const along = face.alongStart + face.alongSign * t;
+        const raggedAlong = vary(
+          noise(along / rag.scaleMetres, lineKey, NOISE_CHANNEL.ragged),
+          rag.share,
+        );
+        const blotchy = vary(
+          noise(along / blotch.scaleMetres, y / blotch.scaleMetres + lineKey, NOISE_CHANNEL.blotch),
+          blotch.share,
+        );
+
+        let r = 1;
+        let g = 1;
+        let b = 1;
+        const apply = (color: number[], strength: number, shape: number) => {
+          const a = Math.min(1, Math.max(0, strength * shape * blotchy));
+          r *= 1 - a * (1 - color[0]);
+          g *= 1 - a * (1 - color[1]);
+          b *= 1 - a * (1 - color[2]);
+        };
+
+        const fg = theme.floorGrime;
+        apply(effects.floor, fg.strength, 1 - smoothstep(0, fg.heightMetres * raggedAlong, y));
+        const cd = theme.ceilingDust;
+        apply(effects.ceiling, cd.strength, 1 - smoothstep(0, cd.depthMetres * raggedAlong, h - y));
+
+        cornerEnds.forEach((corner, end) => {
+          if (corner.kind === 'none') return;
+          const distance = end === 0 ? t : len - t;
+          const raggedUp = vary(
+            noise(y / rag.scaleMetres, corner.along + lineKey, NOISE_CHANNEL.ragged),
+            rag.share,
+          );
+          if (corner.kind === 'inside') {
+            const ic = theme.insideCorners;
+            apply(
+              effects.inside,
+              ic.strength,
+              1 - smoothstep(0, ic.widthMetres * raggedUp, distance),
+            );
+          } else {
+            const oc = theme.outerCorners;
+            const near = 1 - smoothstep(0, oc.widthMetres * raggedUp, distance);
+            // The scuffed band fades in and out over the corner's width.
+            const band =
+              smoothstep(oc.lowestMetres - oc.widthMetres, oc.lowestMetres, y) *
+              (1 - smoothstep(oc.highestMetres, oc.highestMetres + oc.widthMetres, y));
+            const streak = noise(
+              along / oc.streakLengthMetres,
+              y / oc.streakHeightMetres + lineKey,
+              NOISE_CHANNEL.streak,
+            );
+            const scuff = 1 - oc.streakShare + oc.streakShare * streak * streak;
+            apply(effects.outer, oc.strength, near * band * scuff);
+          }
+        });
+
+        const i = (py * width + px) * 4;
+        image.data[i] = r * 255;
+        image.data[i + 1] = g * 255;
+        image.data[i + 2] = b * 255;
+      }
+    }
+
+    // Canvas rows run downwards and the texture's v runs upwards.
+    rects.push({
+      u0: (slotX + pad) / width,
+      u1: (slotX + pad + faceW) / width,
+      v0: 1 - (slotY + pad + faceH) / height,
+      v1: 1 - (slotY + pad) / height,
+    });
+  });
+
+  ctx.putImageData(image, 0, 0);
+  const texture = toTexture('wall-wear', canvas, scene);
+  texture.wrapU = Texture.CLAMP_ADDRESSMODE;
+  texture.wrapV = Texture.CLAMP_ADDRESSMODE;
+  texture.coordinatesIndex = 1;
+  return { texture, rects };
 }
