@@ -4,6 +4,8 @@ A game built with [Vite](https://vite.dev), TypeScript and [Babylon.js](https://
 
 ## Getting started
 
+Requires Node.js 26 (see [.nvmrc](.nvmrc); `nvm use` picks it up).
+
 ```sh
 npm install
 npm start      # or: npm run dev
