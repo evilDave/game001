@@ -15,3 +15,34 @@ body {
   touch-action: none;
   outline: none;
 }
+
+#overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.55);
+  color: #e8e2c8;
+  font-family: system-ui, sans-serif;
+  cursor: pointer;
+  user-select: none;
+}
+
+#overlay[hidden] {
+  display: none;
+}
+
+#overlay p {
+  margin: 0.4em;
+}
+
+#overlay .title {
+  font-size: 1.6rem;
+}
+
+#overlay .hint {
+  font-size: 0.9rem;
+  opacity: 0.7;
+}

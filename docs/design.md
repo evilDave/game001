@@ -51,27 +51,36 @@ owns it.
 
 ## Decisions
 
-| #   | Decision                                                                                            | Why                                                                                      |
-| --- | --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| 1   | First-person view.                                                                                  | Core to the genre.                                                                       |
-| 2   | Our own take on the genre, not a copy of an existing game.                                          | Originality.                                                                             |
-| 3   | Levels start close to reality and grow creepier, weirder and more complex as the game goes on.      | The dread builds gradually, and it gives us a natural order to develop in.               |
-| 4   | Keep levels simple while the basic mechanics are built. Level design comes later, as the main work. | Get the foundations (view, movement, rendering, audio) right before investing in levels. |
-| 5   | Sound: start with only a background room noise (the hum). Other sound effects come later.           | The hum matters most to the mood; anything more can wait.                                |
-| 6   | Lighting: simple to begin with.                                                                     | Matches the "close to reality" start and keeps the first steps small.                    |
+| #   | Decision                                                                                                                                                                                                                      | Why                                                                                                                                 |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | First-person view.                                                                                                                                                                                                            | Core to the genre.                                                                                                                  |
+| 2   | Our own take on the genre, not a copy of an existing game.                                                                                                                                                                    | Originality.                                                                                                                        |
+| 3   | Levels start close to reality and grow creepier, weirder and more complex as the game goes on.                                                                                                                                | The dread builds gradually, and it gives us a natural order to develop in.                                                          |
+| 4   | Keep levels simple while the basic mechanics are built. Level design comes later, as the main work.                                                                                                                           | Get the foundations (view, movement, rendering, audio) right before investing in levels.                                            |
+| 5   | Sound: start with only a background room noise (the hum). Other sound effects come later.                                                                                                                                     | The hum matters most to the mood; anything more can wait.                                                                           |
+| 6   | Lighting: simple to begin with.                                                                                                                                                                                               | Matches the "close to reality" start and keeps the first steps small.                                                               |
+| 7   | **Generated content over assets.** Textures, sounds and other content are generated in code by default. Hand-made assets (chosen sound effects, hand-drawn graphics) are mixed in where they add something generation cannot. | No asset sourcing or licensing for the bulk of the content; variety comes cheaply; hand-made pieces are kept for where they matter. |
+| 8   | **Hybrid maps.** Layouts are mostly procedurally generated, not fully hand-mapped environments. Hand-built sections are inserted where needed, especially spaces key to a puzzle being solvable and fun.                      | Generation gives scale and unpredictability; hand-built sections guarantee the parts that must be designed.                         |
+| 9   | Levels are described as grid data (text rows of floor, wall, light and so on), which code turns into 3D.                                                                                                                      | The same format can come from a generator or be written by hand, which suits the hybrid approach (7, 8).                            |
+| 10  | Controls: WASD (and arrow keys) to walk, mouse to look. Clicking the page captures the mouse and starts audio; Esc releases it. Walls block the player. Walking only for now: no running, jumping or crouching.               | Standard first-person controls. Browsers only allow audio and mouse capture after a click, so one click does both.                  |
+| 11  | Real-world scale: about 2.7 m ceilings, eye height about 1.6 m, an ordinary walking pace.                                                                                                                                     | Level 0 should feel like a real office before things get strange.                                                                   |
+| 12  | Level 0's lights are all on and steady to begin with.                                                                                                                                                                         | Close to reality first; flicker and dead lights are early candidates for "getting weirder".                                         |
 
 ## Milestones
 
-### 1. First render of Level 0 (in progress)
+### 1. First render of Level 0 (built, being reviewed)
 
 A very small Level 0 in the standard Backrooms look, seen in first person: one room, with a couple
 of hallways off it leading to a second room in a couple of directions. Simple lighting and a room
 hum. It should feel close to a normal, real room.
 
+Agreed details: a central room with two hallways, each leading to its own separate room (three
+rooms in total). The layout is hand-written grid data for now (decision 9). Textures (wallpaper,
+carpet, ceiling tiles) and the hum are generated in code (decision 7).
+
 ## Open questions
 
 - Is the game mostly atmospheric exploration, or survival horror with threats and a way to lose?
 - Several themed levels, or mainly variations on Level 0 at first?
-- Procedurally generated layouts, hand-built ones, or a mix?
 - Single-player only, or multiplayer later? (This affects the architecture early on.)
 - Visual style: clean and modern, or lo-fi / VHS?
