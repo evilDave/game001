@@ -204,7 +204,7 @@ export interface PropsTheme {
 
 /**
  * The way out: a narrow, door-height crack of light that appears once the player has the key.
- * While walls hide it, a soft glow shows through them where it is, so it can be found from afar.
+ * While walls hide it, a dimmer copy shows through them where it is, so it can be found from afar.
  */
 export interface ExitDoorTheme {
   widthMetres: number;
@@ -214,21 +214,12 @@ export interface ExitDoorTheme {
   color: string;
   /** Narrowest it is drawn on screen however far away it is, pixels. */
   minWidthPixels: number;
-  glow: {
-    color: string;
-    /** Size of the glow, metres. */
-    widthMetres: number;
-    heightMetres: number;
-    /** Smallest the glow is drawn on screen however far away it is (its height), pixels. */
-    minHeightPixels: number;
-    /** Opacity at its brightest, in the middle, 0 to 1. */
+  /** The dimmer copy of the crack seen through walls while they hide it. */
+  throughWalls: {
+    /** Brightness compared with the crack itself, 0 to 1. */
     opacity: number;
-    /** How quickly it fades from the middle outwards: 1 is a straight fade, higher is softer. */
-    falloffPower: number;
     /** Time to fade in or out as walls start or stop hiding the crack, seconds. */
     fadeSeconds: number;
-    /** Width and height of the generated glow texture, pixels. */
-    textureResolution: number;
   };
 }
 
@@ -466,20 +457,15 @@ export const DEFAULT_THEME: LevelTheme = {
     },
   },
   exitDoor: {
-    widthMetres: 0.05,
+    widthMetres: 0.01,
     heightMetres: 2.0,
     wallGapMetres: 0.005,
     color: '#ffffff',
     minWidthPixels: 2,
-    glow: {
-      color: '#fff8e0',
-      widthMetres: 1.2,
-      heightMetres: 3,
-      minHeightPixels: 80,
-      opacity: 0.85,
-      falloffPower: 1.3,
+    // Three quarters dimmer than the crack itself.
+    throughWalls: {
+      opacity: 0.25,
       fadeSeconds: 0.3,
-      textureResolution: 128,
     },
   },
   audio: {

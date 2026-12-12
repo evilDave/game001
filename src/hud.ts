@@ -1,9 +1,17 @@
 import { GAME_CONFIG } from './config/game';
 
-function element(id: string): HTMLElement {
+function element(id: string): Element {
   const el = document.getElementById(id);
   if (!el) throw new Error(`Missing #${id} in index.html`);
   return el;
+}
+
+/**
+ * Show or hide an element through its `hidden` attribute. (The `hidden` property exists only on
+ * HTML elements; setting it on the SVG key icon silently does nothing.)
+ */
+function setShown(el: Element, shown: boolean) {
+  el.toggleAttribute('hidden', !shown);
 }
 
 /** The on-screen bits over the 3D view: the "look closer" prompt, messages and the key icon. */
@@ -23,27 +31,27 @@ export class Hud {
     this.showPrompt(false);
     this.showKey(false);
     this.messageSecondsLeft = 0;
-    this.message.hidden = true;
+    setShown(this.message, false);
   }
 
   /** Advance by dt seconds: messages go away once their time is up. */
   update(dt: number) {
     if (this.messageSecondsLeft <= 0) return;
     this.messageSecondsLeft -= dt;
-    if (this.messageSecondsLeft <= 0) this.message.hidden = true;
+    if (this.messageSecondsLeft <= 0) setShown(this.message, false);
   }
 
   showPrompt(visible: boolean) {
-    this.prompt.hidden = !visible;
+    setShown(this.prompt, visible);
   }
 
   showMessage(text: string, seconds: number) {
     this.message.textContent = text;
-    this.message.hidden = false;
+    setShown(this.message, true);
     this.messageSecondsLeft = seconds;
   }
 
   showKey(visible: boolean) {
-    this.keyIcon.hidden = !visible;
+    setShown(this.keyIcon, visible);
   }
 }

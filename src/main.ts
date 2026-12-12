@@ -47,6 +47,8 @@ function formatTime(seconds: number): string {
 let escaped = false;
 const round = new EscapeRound(scene, level, built, camera, player, new Hud(), (seconds) => {
   escaped = true;
+  // Walking through the light takes the player back to where they started.
+  player.reset(start);
   endText.textContent = GAME_CONFIG.text.escaped.replace('{time}', formatTime(seconds));
   endScreen.hidden = false;
   document.exitPointerLock();
