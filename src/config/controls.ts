@@ -4,4 +4,6 @@ export const CONTROLS_CONFIG = {
   back: ['KeyS', 'ArrowDown'],
   left: ['KeyA', 'ArrowLeft'],
   right: ['KeyD', 'ArrowRight'],
+  /** Look closer at (or pick up) the object in the middle of the view. */
+  interact: ['KeyE'],
 };

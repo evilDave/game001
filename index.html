@@ -8,9 +8,24 @@
   </head>
   <body>
     <canvas id="renderCanvas"></canvas>
-    <div id="overlay">
+    <div id="hud">
+      <div id="crosshair"></div>
+      <p id="prompt" hidden></p>
+      <p id="message" hidden></p>
+      <svg id="key-icon" hidden viewBox="0 0 48 24" aria-label="You have the key">
+        <circle cx="10" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="3.5" />
+        <path d="M17 12 H44 M36 12 V19 M42 12 V18" stroke="currentColor" stroke-width="3.5" />
+      </svg>
+    </div>
+    <div id="end-screen" class="screen" hidden>
+      <p id="end-text" class="title"></p>
+      <button id="play-again" type="button"></button>
+    </div>
+    <div id="overlay" class="screen">
       <p class="title">Click to enter</p>
-      <p class="hint">WASD or arrow keys to walk, mouse to look, Esc to release the mouse</p>
+      <p class="hint">
+        WASD or arrow keys to walk, mouse to look, E to look closer, Esc to release the mouse
+      </p>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

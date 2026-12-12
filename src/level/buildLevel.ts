@@ -85,9 +85,19 @@ function cornerAt(level: Level, col: number, row: number, along: Step, out: Step
   return isFloor(level, nextCol + out[0], nextRow + out[1]) ? 'outer' : 'none';
 }
 
+/** A wall face, as other parts of the game need it. */
+export interface WallFace {
+  /** The middle of the face's bottom edge, on the floor. */
+  floorCenter: Vector3;
+  /** Points out of the wall, into the open cell. */
+  normal: Vector3;
+}
+
 export interface BuiltLevel {
   /** Meshes the player collides with. */
   colliders: Mesh[];
+  /** Every wall face, in no particular order. */
+  wallFaces: WallFace[];
 }
 
 /** Turn a parsed level into meshes and lights in the scene. */
@@ -275,5 +285,11 @@ export function buildLevel(scene: Scene, level: Level): BuiltLevel {
   panelMaterial.emissiveColor = color3(lighting.panel.color);
   panelMesh.material = panelMaterial;
 
-  return { colliders: [wallMesh] };
+  return {
+    colliders: [wallMesh],
+    wallFaces: wallFaces.map(({ corners, normal }) => ({
+      floorCenter: Vector3.Center(corners[0], corners[1]),
+      normal,
+    })),
+  };
 }

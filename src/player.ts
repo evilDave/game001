@@ -45,6 +45,20 @@ export class PlayerController {
     this.syncCamera();
   }
 
+  /** Put the player back at a start point, looking level. */
+  reset(start: { x: number; z: number; yaw: number }) {
+    this.body.position.set(start.x, PLAYER_CONFIG.eyeHeight / 2, start.z);
+    this.yaw = start.yaw;
+    this.pitch = 0;
+    this.keys.clear();
+    this.syncCamera();
+  }
+
+  /** Where the player stands: x and z in world space, metres. */
+  get position(): { x: number; z: number } {
+    return { x: this.body.position.x, z: this.body.position.z };
+  }
+
   /** True while the mouse is captured, which is when the player can move. */
   get isActive(): boolean {
     return document.pointerLockElement === this.canvas;

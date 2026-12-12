@@ -172,8 +172,70 @@ export interface HumTheme {
   wobble: { rateHz: number; /** Share of the volume it varies by, 0 to 1. */ depth: number };
 }
 
+/** A point or size in metres: [x, y, z]. y is up. */
+export type Vec3Metres = [number, number, number];
+
+/** One simple shape that is part of an office object. Positions are of the shape's centre,
+ * relative to the point on the floor under the object's middle. */
+export type PropPart =
+  | { shape: 'box'; sizeMetres: Vec3Metres; positionMetres: Vec3Metres; color: string }
+  | {
+      shape: 'cylinder';
+      diameterTopMetres: number;
+      diameterBottomMetres: number;
+      heightMetres: number;
+      positionMetres: Vec3Metres;
+      color: string;
+    };
+
+/** A kind of office object left lying on the floor. */
+export interface PropKind {
+  /** What the player is told when they look closer at one that is not the key. */
+  message: string;
+  parts: PropPart[];
+}
+
+export interface PropsTheme {
+  /** The kinds of object that can appear; each object is one of these, chosen at random. */
+  kinds: Record<string, PropKind>;
+  /** Sides used to draw round shapes. */
+  cylinderSegments: number;
+}
+
+/**
+ * The way out: a narrow, door-height crack of light that appears once the player has the key.
+ * While walls hide it, a soft glow shows through them where it is, so it can be found from afar.
+ */
+export interface ExitDoorTheme {
+  widthMetres: number;
+  heightMetres: number;
+  /** How far it stands out from the wall, metres; stops it flickering into the wallpaper. */
+  wallGapMetres: number;
+  color: string;
+  /** Narrowest it is drawn on screen however far away it is, pixels. */
+  minWidthPixels: number;
+  glow: {
+    color: string;
+    /** Size of the glow, metres. */
+    widthMetres: number;
+    heightMetres: number;
+    /** Smallest the glow is drawn on screen however far away it is (its height), pixels. */
+    minHeightPixels: number;
+    /** Opacity at its brightest, in the middle, 0 to 1. */
+    opacity: number;
+    /** How quickly it fades from the middle outwards: 1 is a straight fade, higher is softer. */
+    falloffPower: number;
+    /** Time to fade in or out as walls start or stop hiding the crack, seconds. */
+    fadeSeconds: number;
+    /** Width and height of the generated glow texture, pixels. */
+    textureResolution: number;
+  };
+}
+
 export interface LevelTheme {
   lighting: LightingTheme;
+  props: PropsTheme;
+  exitDoor: ExitDoorTheme;
   textures: {
     wallpaper: WallpaperTheme;
     wallWear: WallWearTheme;
@@ -291,6 +353,133 @@ export const DEFAULT_THEME: LevelTheme = {
         widthPx: 6,
       },
       noiseAmount: 12,
+    },
+  },
+  props: {
+    cylinderSegments: 16,
+    kinds: {
+      mug: {
+        message: 'Just an old mug.',
+        parts: [
+          {
+            shape: 'cylinder',
+            diameterTopMetres: 0.085,
+            diameterBottomMetres: 0.08,
+            heightMetres: 0.095,
+            positionMetres: [0, 0.0475, 0],
+            color: '#e4e0d4',
+          },
+          {
+            shape: 'box',
+            sizeMetres: [0.03, 0.055, 0.012],
+            positionMetres: [0.05, 0.05, 0],
+            color: '#e4e0d4',
+          },
+        ],
+      },
+      paperStack: {
+        message: 'A stack of paper. Every page is blank.',
+        parts: [
+          {
+            shape: 'box',
+            sizeMetres: [0.21, 0.04, 0.297],
+            positionMetres: [0, 0.02, 0],
+            color: '#eeebe0',
+          },
+        ],
+      },
+      cardboardBox: {
+        message: 'An empty cardboard box.',
+        parts: [
+          {
+            shape: 'box',
+            sizeMetres: [0.45, 0.3, 0.35],
+            positionMetres: [0, 0.15, 0],
+            color: '#9c7646',
+          },
+          {
+            shape: 'box',
+            sizeMetres: [0.06, 0.004, 0.352],
+            positionMetres: [0, 0.3, 0],
+            color: '#c4ab78',
+          },
+        ],
+      },
+      stapler: {
+        message: 'A stapler. It is empty.',
+        parts: [
+          {
+            shape: 'box',
+            sizeMetres: [0.045, 0.015, 0.16],
+            positionMetres: [0, 0.0075, 0],
+            color: '#2a2a2a',
+          },
+          {
+            shape: 'box',
+            sizeMetres: [0.038, 0.025, 0.15],
+            positionMetres: [0, 0.0275, -0.005],
+            color: '#3c4048',
+          },
+        ],
+      },
+      deskPhone: {
+        message: 'An office phone. No dial tone.',
+        parts: [
+          {
+            shape: 'box',
+            sizeMetres: [0.2, 0.06, 0.18],
+            positionMetres: [0, 0.03, 0],
+            color: '#d6d2c6',
+          },
+          {
+            shape: 'box',
+            sizeMetres: [0.05, 0.04, 0.2],
+            positionMetres: [-0.055, 0.08, 0],
+            color: '#cbc7ba',
+          },
+        ],
+      },
+      binder: {
+        message: 'A binder of forms that make no sense.',
+        parts: [
+          {
+            shape: 'box',
+            sizeMetres: [0.3, 0.06, 0.32],
+            positionMetres: [0, 0.03, 0],
+            color: '#2f4c74',
+          },
+        ],
+      },
+      wasteBin: {
+        message: 'A wastepaper bin. Empty.',
+        parts: [
+          {
+            shape: 'cylinder',
+            diameterTopMetres: 0.3,
+            diameterBottomMetres: 0.24,
+            heightMetres: 0.35,
+            positionMetres: [0, 0.175, 0],
+            color: '#4a4a48',
+          },
+        ],
+      },
+    },
+  },
+  exitDoor: {
+    widthMetres: 0.05,
+    heightMetres: 2.0,
+    wallGapMetres: 0.005,
+    color: '#ffffff',
+    minWidthPixels: 2,
+    glow: {
+      color: '#fff8e0',
+      widthMetres: 1.2,
+      heightMetres: 3,
+      minHeightPixels: 80,
+      opacity: 0.85,
+      falloffPower: 1.3,
+      fadeSeconds: 0.3,
+      textureResolution: 128,
     },
   },
   audio: {

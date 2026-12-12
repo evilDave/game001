@@ -16,7 +16,7 @@ body {
   outline: none;
 }
 
-#overlay {
+.screen {
   position: fixed;
   inset: 0;
   display: flex;
@@ -30,19 +30,87 @@ body {
   user-select: none;
 }
 
-#overlay[hidden] {
-  display: none;
+[hidden] {
+  display: none !important;
 }
 
-#overlay p {
+.screen p {
   margin: 0.4em;
 }
 
-#overlay .title {
+.screen .title {
   font-size: 1.6rem;
 }
 
-#overlay .hint {
+.screen .hint {
   font-size: 0.9rem;
   opacity: 0.7;
+}
+
+#end-screen {
+  cursor: default;
+}
+
+#play-again {
+  margin-top: 1.2em;
+  padding: 0.5em 1.4em;
+  font: inherit;
+  font-size: 1.1rem;
+  color: inherit;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(232, 226, 200, 0.6);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+#play-again:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+#hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  color: #e8e2c8;
+  font-family: system-ui, sans-serif;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+}
+
+#crosshair {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  margin: -2px 0 0 -2px;
+  border-radius: 50%;
+  background: rgba(232, 226, 200, 0.6);
+}
+
+#prompt,
+#message {
+  position: absolute;
+  left: 0;
+  right: 0;
+  margin: 0;
+  text-align: center;
+}
+
+#prompt {
+  top: calc(50% + 1.5em);
+  font-size: 0.95rem;
+}
+
+#message {
+  top: 62%;
+  font-size: 1.1rem;
+}
+
+#key-icon {
+  position: absolute;
+  right: 1.5em;
+  bottom: 1.5em;
+  width: 3em;
+  color: #d8b45a;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.8));
 }
