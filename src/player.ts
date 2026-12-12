@@ -10,14 +10,18 @@ import { CONTROLS_CONFIG } from './config/controls';
 
 /**
  * First-person controls: walk with the keys in CONTROLS_CONFIG, look with the mouse (while the
- * mouse is captured). An invisible body does the wall collisions; the camera follows it at eye
- * height.
+ * mouse is captured). Touch controls feed in through setTouchActive, setMoveInput and look. An
+ * invisible body does the wall collisions; the camera follows it at eye height.
  */
 export class PlayerController {
   private readonly body: Mesh;
   private readonly keys = new Set<string>();
   private yaw: number;
   private pitch = 0;
+  /** True while playing with touch controls (there is no mouse capture on touch screens). */
+  private touchActive = false;
+  /** Walking direction from the touch joystick: each -1 to 1. */
+  private moveInput = { forward: 0, strafe: 0 };
 
   constructor(
     scene: Scene,
@@ -51,7 +55,32 @@ export class PlayerController {
     this.yaw = start.yaw;
     this.pitch = 0;
     this.keys.clear();
+    this.moveInput = { forward: 0, strafe: 0 };
     this.syncCamera();
+  }
+
+  /** Start or stop playing with touch controls. */
+  setTouchActive(active: boolean) {
+    this.touchActive = active;
+    if (!active) {
+      this.keys.clear();
+      this.moveInput = { forward: 0, strafe: 0 };
+    }
+  }
+
+  /** Walking direction from the touch joystick: each -1 to 1; any push walks at full speed. */
+  setMoveInput(forward: number, strafe: number) {
+    this.moveInput = { forward, strafe };
+  }
+
+  /** Turn and look up or down by a movement of dx, dy pixels, at degrees of turn per pixel. */
+  look(dxPixels: number, dyPixels: number, degreesPerPixel: number) {
+    if (!this.isActive) return;
+    const sensitivity = Tools.ToRadians(degreesPerPixel);
+    const maxPitch = Tools.ToRadians(PLAYER_CONFIG.maxPitchDegrees);
+    this.yaw += dxPixels * sensitivity;
+    this.pitch += dyPixels * sensitivity;
+    this.pitch = Math.max(-maxPitch, Math.min(maxPitch, this.pitch));
   }
 
   /** Where the player stands: x and z in world space, metres. */
@@ -59,16 +88,17 @@ export class PlayerController {
     return { x: this.body.position.x, z: this.body.position.z };
   }
 
-  /** True while the mouse is captured, which is when the player can move. */
+  /** True while the player is in the game: mouse captured, or playing by touch. */
   get isActive(): boolean {
-    return document.pointerLockElement === this.canvas;
+    return document.pointerLockElement === this.canvas || this.touchActive;
   }
 
   /** Advance the player by dt seconds. */
   update(dt: number) {
     if (this.isActive) {
-      const forward = this.axis(CONTROLS_CONFIG.forward, CONTROLS_CONFIG.back);
-      const strafe = this.axis(CONTROLS_CONFIG.right, CONTROLS_CONFIG.left);
+      const forward =
+        this.axis(CONTROLS_CONFIG.forward, CONTROLS_CONFIG.back) + this.moveInput.forward;
+      const strafe = this.axis(CONTROLS_CONFIG.right, CONTROLS_CONFIG.left) + this.moveInput.strafe;
       if (forward !== 0 || strafe !== 0) {
         // Yaw 0 looks along +z; right is +x.
         const sin = Math.sin(this.yaw);
@@ -88,12 +118,8 @@ export class PlayerController {
   }
 
   private onMouseMove(e: MouseEvent) {
-    if (!this.isActive) return;
-    const sensitivity = Tools.ToRadians(PLAYER_CONFIG.lookSensitivityDegrees);
-    const maxPitch = Tools.ToRadians(PLAYER_CONFIG.maxPitchDegrees);
-    this.yaw += e.movementX * sensitivity;
-    this.pitch += e.movementY * sensitivity;
-    this.pitch = Math.max(-maxPitch, Math.min(maxPitch, this.pitch));
+    if (document.pointerLockElement !== this.canvas) return;
+    this.look(e.movementX, e.movementY, PLAYER_CONFIG.lookSensitivityDegrees);
   }
 
   private syncCamera() {

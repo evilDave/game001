@@ -6,6 +6,11 @@ body {
   height: 100%;
   overflow: hidden;
   background: #000;
+  /* No browser scrolling, zooming, text selection or long-press menus while playing by touch. */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 #renderCanvas {
@@ -18,6 +23,8 @@ body {
 
 .screen {
   position: fixed;
+  text-align: center;
+  padding: 0 1em;
   inset: 0;
   display: flex;
   flex-direction: column;
@@ -116,4 +123,72 @@ body {
   transform: rotate(-45deg);
   color: #d8b45a;
   filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.8));
+}
+
+/* Touch controls: only while playing by touch. Sizes come from TOUCH_CONFIG. */
+#touch-controls {
+  display: none;
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  font-family: system-ui, sans-serif;
+}
+
+body.touch-mode #touch-controls {
+  display: block;
+}
+
+#touch-controls > * {
+  pointer-events: auto;
+  opacity: var(--touch-opacity);
+}
+
+#joystick {
+  position: absolute;
+  left: calc(var(--joystick-margin) + env(safe-area-inset-left));
+  bottom: calc(var(--joystick-margin) + env(safe-area-inset-bottom));
+  border-radius: 50%;
+  background: rgba(232, 226, 200, 0.35);
+  border: 2px solid rgba(232, 226, 200, 0.9);
+  box-sizing: border-box;
+}
+
+#joystick-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: rgba(232, 226, 200, 0.95);
+  pointer-events: none;
+}
+
+#look-button,
+#pause-button {
+  position: absolute;
+  font: inherit;
+  color: #1a1a14;
+  background: rgba(232, 226, 200, 0.95);
+  border: none;
+  border-radius: 999px;
+}
+
+#look-button {
+  right: calc(var(--joystick-margin) + env(safe-area-inset-right));
+  bottom: calc(var(--joystick-margin) + env(safe-area-inset-bottom));
+  padding: 1.1em 1.4em;
+  font-size: 1.1rem;
+}
+
+#pause-button {
+  top: calc(1em + env(safe-area-inset-top));
+  right: calc(1em + env(safe-area-inset-right));
+  width: 2.8em;
+  height: 2.8em;
+  font-size: 1rem;
+}
+
+/* The look-closer button takes the bottom-right corner, so the key icon sits above it. */
+body.touch-mode #key-icon {
+  bottom: 7.5em;
 }

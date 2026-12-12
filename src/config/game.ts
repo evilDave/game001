@@ -17,8 +17,23 @@ export const GAME_CONFIG = {
   /** How close the player has to walk to the crack of light to escape, metres (to its centre). */
   exitReachMetres: 0.45,
   text: {
+    /** The start and pause screen's title: for mouse only, touch only, or devices with both. */
+    enter: {
+      mouse: 'Click to enter',
+      touch: 'Tap to enter',
+      either: 'Click or tap to enter',
+    },
+    /** The start and pause screen's control hints. */
+    hint: {
+      mouse:
+        'WASD or arrow keys to walk, mouse to look, E to look closer, Esc to release the mouse',
+      touch: 'Joystick to walk, drag to look, Look closer when something is in reach, ❚❚ to pause',
+    },
     /** Shown while an object is in reach. */
     interactPrompt: 'E: look closer',
+    /** The touch button for looking closer, shown while an object is in reach. */
+    interactButton: 'Look closer',
+    pauseButton: '❚❚',
     /** The escape screen; {time} becomes the time taken, as minutes:seconds. */
     escaped: 'Well done, you escaped in {time}.',
     playAgain: 'Play again',

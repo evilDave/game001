@@ -44,9 +44,7 @@ export class EscapeRound {
     this.factory = new PropFactory(scene, level.theme.props);
 
     window.addEventListener('keydown', (e) => {
-      if (CONTROLS_CONFIG.interact.includes(e.code) && !e.repeat && this.player.isActive) {
-        this.interact();
-      }
+      if (CONTROLS_CONFIG.interact.includes(e.code) && !e.repeat) this.interact();
     });
   }
 
@@ -88,8 +86,9 @@ export class EscapeRound {
     }
   }
 
-  private interact() {
-    if (this.finished) return;
+  /** Look closer at the object in the middle of the view (E, or the touch button). */
+  interact() {
+    if (this.finished || !this.player.isActive) return;
     const prop = this.aimedProp();
     if (!prop) return;
     if (prop === this.keyProp && !this.hasKey) {

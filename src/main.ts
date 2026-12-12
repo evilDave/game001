@@ -14,6 +14,8 @@ import { RENDERING_CONFIG } from './config/rendering';
 import { GAME_CONFIG } from './config/game';
 import { EscapeRound } from './escapeRound';
 import { Hud } from './hud';
+import { TouchControls } from './touchControls';
+import { TOUCH_CONFIG } from './config/touch';
 
 const canvas = document.getElementById('renderCanvas') as HTMLCanvasElement;
 const overlay = document.getElementById('overlay') as HTMLElement;
@@ -21,6 +23,26 @@ const endScreen = document.getElementById('end-screen') as HTMLElement;
 const endText = document.getElementById('end-text') as HTMLElement;
 const playAgain = document.getElementById('play-again') as HTMLButtonElement;
 playAgain.textContent = GAME_CONFIG.text.playAgain;
+
+// Touch controls are offered on any touch screen; phones and tablets (touch first) are told to
+// tap, devices with both a mouse and a touch screen may do either.
+const hasTouch = navigator.maxTouchPoints > 0;
+const touchFirst = hasTouch && window.matchMedia('(pointer: coarse)').matches;
+const { enter, hint } = GAME_CONFIG.text;
+(document.getElementById('enter-title') as HTMLElement).textContent = touchFirst
+  ? enter.touch
+  : hasTouch
+    ? enter.either
+    : enter.mouse;
+const hints = touchFirst ? [hint.touch] : hasTouch ? [hint.mouse, hint.touch] : [hint.mouse];
+(document.getElementById('enter-hints') as HTMLElement).replaceChildren(
+  ...hints.map((text) => {
+    const p = document.createElement('p');
+    p.className = 'hint';
+    p.textContent = text;
+    return p;
+  }),
+);
 
 const engine = new Engine(canvas, RENDERING_CONFIG.antialias);
 const scene = new Scene(engine);
@@ -45,20 +67,56 @@ function formatTime(seconds: number): string {
 }
 
 let escaped = false;
-const round = new EscapeRound(scene, level, built, camera, player, new Hud(), (seconds) => {
+const hud = new Hud(() => round.interact());
+const round = new EscapeRound(scene, level, built, camera, player, hud, (seconds) => {
   escaped = true;
   // Walking through the light takes the player back to where they started.
   player.reset(start);
   endText.textContent = GAME_CONFIG.text.escaped.replace('{time}', formatTime(seconds));
   endScreen.hidden = false;
   document.exitPointerLock();
+  leaveTouchPlay();
 });
 round.start();
 
-// Clicking captures the mouse and starts the audio; Esc releases the mouse (browser default).
+/** Show the start screen and play the hum to match whether the player is in the game. */
+function refresh() {
+  const active = player.isActive;
+  overlay.hidden = active || escaped;
+  if (active) hum.start();
+  else hum.pause();
+}
+
+/** Stop playing by touch: from the pause button, switching apps, or escaping. */
+function leaveTouchPlay() {
+  player.setTouchActive(false);
+  touchControls.release();
+  refresh();
+}
+const touchControls = new TouchControls(canvas, player, leaveTouchPlay);
+
+// Whether the last press was a finger or a mouse decides how the player enters the game.
+let lastPointerType = 'mouse';
+document.addEventListener('pointerdown', (e) => (lastPointerType = e.pointerType), true);
+
+// A click captures the mouse (Esc releases it, the browser default). A tap starts touch play,
+// fullscreen where the browser allows it. Either one also starts the audio.
 function enterGame() {
-  void canvas.requestPointerLock();
+  const touch = hasTouch && lastPointerType === 'touch';
+  document.body.classList.toggle('touch-mode', touch);
+  hud.setTouchMode(touch);
+  if (touch) {
+    if (TOUCH_CONFIG.fullscreen && !document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.().catch(() => {
+        // Not allowed here (most iPhones): play in the normal browser view.
+      });
+    }
+    player.setTouchActive(true);
+  } else {
+    void canvas.requestPointerLock();
+  }
   hum.start();
+  refresh();
 }
 overlay.addEventListener('click', enterGame);
 playAgain.addEventListener('click', () => {
@@ -68,11 +126,9 @@ playAgain.addEventListener('click', () => {
   round.start();
   enterGame();
 });
-document.addEventListener('pointerlockchange', () => {
-  const active = player.isActive;
-  overlay.hidden = active || escaped;
-  if (active) hum.start();
-  else hum.pause();
+document.addEventListener('pointerlockchange', refresh);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) leaveTouchPlay();
 });
 
 engine.runRenderLoop(() => {

@@ -14,16 +14,31 @@ function setShown(el: Element, shown: boolean) {
   el.toggleAttribute('hidden', !shown);
 }
 
-/** The on-screen bits over the 3D view: the "look closer" prompt, messages and the key icon. */
+/**
+ * The on-screen bits over the 3D view: the "look closer" prompt (a button when playing by
+ * touch), messages and the key icon.
+ */
 export class Hud {
   private readonly prompt = element('prompt');
+  private readonly interactButton = element('look-button');
   private readonly message = element('message');
   private readonly keyIcon = element('key-icon');
   private messageSecondsLeft = 0;
+  private touchMode = false;
+  private promptVisible = false;
 
-  constructor() {
+  /** onInteract runs when the touch "look closer" button is tapped. */
+  constructor(onInteract: () => void) {
     this.prompt.textContent = GAME_CONFIG.text.interactPrompt;
+    this.interactButton.textContent = GAME_CONFIG.text.interactButton;
+    this.interactButton.addEventListener('click', onInteract);
     this.reset();
+  }
+
+  /** Playing by touch shows a button to look closer instead of the keyboard prompt. */
+  setTouchMode(touch: boolean) {
+    this.touchMode = touch;
+    this.showPrompt(this.promptVisible);
   }
 
   /** Hide everything, for the start of a round. */
@@ -42,7 +57,9 @@ export class Hud {
   }
 
   showPrompt(visible: boolean) {
-    setShown(this.prompt, visible);
+    this.promptVisible = visible;
+    setShown(this.prompt, visible && !this.touchMode);
+    setShown(this.interactButton, visible && this.touchMode);
   }
 
   showMessage(text: string, seconds: number) {
