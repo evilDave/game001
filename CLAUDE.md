@@ -28,6 +28,16 @@ Scripts: `npm start` / `npm run dev`, `npm run build`, `npm run typecheck`, `npm
 
 - Work directly on `main`. No branches or git worktrees for now.
 - Do not use subagents. Do the work in the main session.
+- Committing is fine, but **never push to GitHub** unless the user explicitly asks in that
+  moment. Leave pushing to the user. Pushes to `main` will deploy the game (GitHub Pages), so
+  nothing unchecked should reach `main` on GitHub.
+
+### Configuration, not magic numbers
+
+- Anything that can be configured should be configurable: speeds, sizes, colours, light levels,
+  volumes, timings, sensitivities and so on. These all become part of game balance.
+- No magic numbers in game code. Every tunable value lives in a clear, logical configuration
+  place, under a descriptive name, with its units noted.
 
 ### Dependencies
 
