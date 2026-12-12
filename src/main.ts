@@ -4,9 +4,12 @@ import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 import { Color4 } from '@babylonjs/core/Maths/math.color';
 import { Tools } from '@babylonjs/core/Misc/tools';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
-import { buildLevel } from './level/buildLevel';
-import { cellCenter, facingToYaw, parseLevel } from './level/level';
-import { LEVEL_0 } from './level/level0';
+import { buildLevel, LevelMaterials, type BuiltLevel } from './level/buildLevel';
+import { cellCenter, facingToYaw, parseLevel, type Level } from './level/level';
+import { generateLevel } from './level/generate';
+import { GENERATION_CONFIG } from './config/generation';
+import { DEFAULT_THEME } from './config/theme';
+import { createRandom } from './random';
 import { PlayerController } from './player';
 import { RoomHum } from './audio/roomHum';
 import { CAMERA_CONFIG } from './config/camera';
@@ -47,18 +50,22 @@ const hints = touchFirst ? [hint.touch] : hasTouch ? [hint.mouse, hint.touch] : 
 const engine = new Engine(canvas, RENDERING_CONFIG.antialias);
 const scene = new Scene(engine);
 scene.clearColor = Color4.FromHexString(RENDERING_CONFIG.clearColor);
+// Nothing reacts to the mouse hovering over meshes, so skip checking every mesh on every move.
+scene.skipPointerMovePicking = true;
 
-const level = parseLevel(LEVEL_0);
-const built = buildLevel(scene, level);
+const materials = new LevelMaterials(
+  scene,
+  DEFAULT_THEME,
+  GENERATION_CONFIG.cellSizeMetres,
+  GENERATION_CONFIG.ceilingHeightMetres,
+);
 
 const camera = new FreeCamera('camera', Vector3.Zero(), scene);
 camera.minZ = CAMERA_CONFIG.nearClipMetres;
 camera.fov = Tools.ToRadians(CAMERA_CONFIG.fieldOfViewDegrees);
 
-const start = { ...cellCenter(level, level.spawn), yaw: facingToYaw(level.spawn.facing) };
-const player = new PlayerController(scene, camera, canvas, start);
-
-const hum = new RoomHum(level.theme.audio.hum);
+const player = new PlayerController(scene, camera, canvas, { x: 0, z: 0, yaw: 0 });
+const hum = new RoomHum(DEFAULT_THEME.audio.hum);
 
 /** Minutes and seconds, like 3:07. */
 function formatTime(seconds: number): string {
@@ -68,16 +75,30 @@ function formatTime(seconds: number): string {
 
 let escaped = false;
 const hud = new Hud(() => round.interact());
-const round = new EscapeRound(scene, level, built, camera, player, hud, (seconds) => {
+const round = new EscapeRound(scene, DEFAULT_THEME, camera, player, hud, (seconds) => {
   escaped = true;
   // Walking through the light takes the player back to where they started.
-  player.reset(start);
+  player.reset(spawnOf(level));
   endText.textContent = GAME_CONFIG.text.escaped.replace('{time}', formatTime(seconds));
   endScreen.hidden = false;
   document.exitPointerLock();
   leaveTouchPlay();
 });
-round.start();
+
+let level: Level;
+let built: BuiltLevel | undefined;
+const spawnOf = (l: Level) => ({ ...cellCenter(l, l.spawn), yaw: facingToYaw(l.spawn.facing) });
+
+/** Generate a fresh map, build it, and start a round on it with the player at its start. */
+function newRound() {
+  const random = createRandom(Math.floor(Math.random() * 2 ** 32));
+  built?.dispose();
+  level = parseLevel(generateLevel('Level 0', GENERATION_CONFIG, random));
+  built = buildLevel(scene, level, materials, random);
+  player.reset(spawnOf(level));
+  round.start(level, built, random);
+}
+newRound();
 
 /** Show the start screen and play the hum to match whether the player is in the game. */
 function refresh() {
@@ -122,8 +143,7 @@ overlay.addEventListener('click', enterGame);
 playAgain.addEventListener('click', () => {
   escaped = false;
   endScreen.hidden = true;
-  player.reset(start);
-  round.start();
+  newRound();
   enterGame();
 });
 document.addEventListener('pointerlockchange', refresh);

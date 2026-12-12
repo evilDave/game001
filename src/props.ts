@@ -1,36 +1,50 @@
 import type { Scene } from '@babylonjs/core/scene';
-import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { PropKind, PropsTheme } from './config/theme';
+import type { BakedLighting } from './level/lighting';
 import { color3 } from './color';
 
 /** An office object in the scene, built from the simple shapes its kind lists. */
 export interface Prop {
   kind: PropKind;
-  root: TransformNode;
-  /** The meshes it is made of, for aiming at it. */
-  meshes: Mesh[];
+  /** The whole object as one mesh, for aiming at it. */
+  mesh: Mesh;
+  /** Where it stands on the floor, metres. */
+  x: number;
+  z: number;
 }
 
-/** Builds office objects, sharing one material per colour. */
+/**
+ * Builds office objects. Each object's shapes are merged into one mesh whose vertex colours are
+ * the shape's colour times the level's lighting there, so every object shares one material and
+ * no live lights are needed.
+ */
 export class PropFactory {
-  private readonly materials = new Map<string, StandardMaterial>();
+  private readonly material: StandardMaterial;
 
   constructor(
     private readonly scene: Scene,
     private readonly theme: PropsTheme,
-  ) {}
+  ) {
+    this.material = new StandardMaterial('prop', scene);
+    this.material.specularColor = Color3.Black();
+    // With no live lights, white emissive shows the vertex colours as they are.
+    this.material.emissiveColor = Color3.White();
+  }
 
   /** Build one object of `kind`, standing on the floor at (x, z), turned by yaw radians. */
-  create(kind: PropKind, x: number, z: number, yaw: number): Prop {
-    const root = new TransformNode('prop', this.scene);
+  create(kind: PropKind, x: number, z: number, yaw: number, lighting: BakedLighting): Prop {
+    const root = new TransformNode('prop-root', this.scene);
     root.position.set(x, 0, z);
     root.rotation.y = yaw;
-    const meshes = kind.parts.map((part) => {
+    const parts = kind.parts.map((part) => {
       const mesh =
         part.shape === 'box'
           ? CreateBox(
@@ -54,22 +68,37 @@ export class PropFactory {
             );
       mesh.parent = root;
       mesh.position.set(...part.positionMetres);
-      mesh.material = this.material(part.color);
+      this.bakeColors(mesh, color3(part.color), lighting);
       return mesh;
     });
-    return { kind, root, meshes };
+
+    const mesh = Mesh.MergeMeshes(parts, true, true);
+    root.dispose();
+    if (!mesh) throw new Error('Could not build an office object');
+    mesh.name = 'prop';
+    mesh.material = this.material;
+    mesh.freezeWorldMatrix();
+    return { kind, mesh, x, z };
   }
 
-  private material(color: string): StandardMaterial {
-    let material = this.materials.get(color);
-    if (!material) {
-      material = new StandardMaterial(`prop-${color}`, this.scene);
-      material.diffuseColor = color3(color);
-      material.specularColor = Color3.Black();
-      // Lit by every ceiling light, like the walls and floor.
-      material.maxSimultaneousLights = this.scene.lights.length;
-      this.materials.set(color, material);
+  /** Colour each vertex: the shape's colour times the light falling on it. */
+  private bakeColors(mesh: Mesh, color: Color3, lighting: BakedLighting) {
+    const world = mesh.computeWorldMatrix(true);
+    const positions = mesh.getVerticesData(VertexBuffer.PositionKind) ?? [];
+    const normals = mesh.getVerticesData(VertexBuffer.NormalKind) ?? [];
+    const colors: number[] = [];
+    for (let i = 0; i < positions.length; i += 3) {
+      const p = Vector3.TransformCoordinates(
+        new Vector3(positions[i], positions[i + 1], positions[i + 2]),
+        world,
+      );
+      const n = Vector3.TransformNormal(
+        new Vector3(normals[i], normals[i + 1], normals[i + 2]),
+        world,
+      ).normalize();
+      const [r, g, b] = lighting.at(p.x, p.y, p.z, n.x, n.y, n.z);
+      colors.push(color.r * r, color.g * g, color.b * b, 1);
     }
-    return material;
+    mesh.setVerticesData(VertexBuffer.ColorKind, colors);
   }
 }

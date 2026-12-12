@@ -1,7 +1,6 @@
 import type { Scene } from '@babylonjs/core/scene';
 import type { Camera } from '@babylonjs/core/Cameras/camera';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
-import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 // Side effect: lets the scene pick meshes along a ray.
 import '@babylonjs/core/Culling/ray';
 import { GAME_CONFIG } from './config/game';
@@ -10,7 +9,8 @@ import { cellCenter, isFloor, type Level } from './level/level';
 import type { BuiltLevel } from './level/buildLevel';
 import type { PlayerController } from './player';
 import { PropFactory, type Prop } from './props';
-import { createRandom, type Random } from './random';
+import type { Random } from './random';
+import type { LevelTheme } from './config/theme';
 import type { Hud } from './hud';
 import { ExitDoor } from './exitDoor';
 
@@ -18,11 +18,14 @@ import { ExitDoor } from './exitDoor';
  * One round of the game: office objects are scattered over the floor, and one of them, which
  * looks like the rest, is secretly the key. Looking closer at it takes the key, and a crack of
  * light appears on a random wall. Walking into the light escapes. The clock runs only while the
- * player is in the game (mouse captured).
+ * player is in the game. Each round is played on a freshly generated level.
  */
 export class EscapeRound {
   private readonly factory: PropFactory;
   private random: Random = Math.random;
+  private level: Level | undefined;
+  private built: BuiltLevel | undefined;
+  private colliders = new Set<AbstractMesh>();
   private props: Prop[] = [];
   private propOfMesh = new Map<AbstractMesh, Prop>();
   private keyProp: Prop | undefined;
@@ -33,24 +36,23 @@ export class EscapeRound {
 
   constructor(
     private readonly scene: Scene,
-    private readonly level: Level,
-    private readonly built: BuiltLevel,
+    theme: LevelTheme,
     private readonly camera: Camera,
     private readonly player: PlayerController,
     private readonly hud: Hud,
     /** Called once, when the player escapes, with the time taken in seconds. */
     private readonly onEscape: (seconds: number) => void,
   ) {
-    this.factory = new PropFactory(scene, level.theme.props);
+    this.factory = new PropFactory(scene, theme.props);
 
     window.addEventListener('keydown', (e) => {
       if (CONTROLS_CONFIG.interact.includes(e.code) && !e.repeat) this.interact();
     });
   }
 
-  /** Clear the last round and set up a new one with fresh random positions. */
-  start() {
-    for (const prop of this.props) prop.root.dispose();
+  /** Clear the last round and set up a new one on a freshly built level. */
+  start(level: Level, built: BuiltLevel, random: Random) {
+    for (const prop of this.props) prop.mesh.dispose();
     this.door?.dispose();
     this.door = undefined;
     this.props = [];
@@ -60,8 +62,11 @@ export class EscapeRound {
     this.elapsedSeconds = 0;
     this.hud.reset();
 
-    this.random = createRandom(Math.floor(Math.random() * 2 ** 32));
-    this.placeProps();
+    this.level = level;
+    this.built = built;
+    this.colliders = new Set(built.colliders);
+    this.random = random;
+    this.placeProps(level, built);
     this.keyProp = this.props[Math.floor(this.random() * this.props.length)];
   }
 
@@ -106,46 +111,49 @@ export class EscapeRound {
     const ray = this.camera.getForwardRay(GAME_CONFIG.interactReachMetres);
     const hit = this.scene.pickWithRay(
       ray,
-      (mesh) => this.propOfMesh.has(mesh) || this.built.colliders.includes(mesh as Mesh),
+      (mesh) => this.propOfMesh.has(mesh) || this.colliders.has(mesh),
     );
     return hit?.pickedMesh ? this.propOfMesh.get(hit.pickedMesh) : undefined;
   }
 
-  private placeProps() {
+  private placeProps(level: Level, built: BuiltLevel) {
     const { objects } = GAME_CONFIG;
-    const kinds = Object.values(this.level.theme.props.kinds);
+    const kinds = Object.values(level.theme.props.kinds);
     const cells: { col: number; row: number }[] = [];
-    for (let row = 0; row < this.level.rows; row++) {
-      for (let col = 0; col < this.level.cols; col++) {
-        if (isFloor(this.level, col, row)) cells.push({ col, row });
+    for (let row = 0; row < level.rows; row++) {
+      for (let col = 0; col < level.cols; col++) {
+        if (isFloor(level, col, row)) cells.push({ col, row });
       }
     }
 
     const placed: { x: number; z: number }[] = [];
-    const usable = this.level.cellSize / 2 - objects.wallMarginMetres;
-    for (let i = 0; i < objects.count; i++) {
+    const usable = level.cellSize / 2 - objects.wallMarginMetres;
+    const count = Math.round(objects.perFloorCell * cells.length);
+    for (let i = 0; i < count; i++) {
       for (let attempt = 0; attempt < objects.maxPlacementTries; attempt++) {
-        const center = cellCenter(this.level, this.pick(cells));
+        const center = cellCenter(level, this.pick(cells));
         const x = center.x + (this.random() * 2 - 1) * usable;
         const z = center.z + (this.random() * 2 - 1) * usable;
         if (placed.some((p) => Math.hypot(p.x - x, p.z - z) < objects.minSpacingMetres)) continue;
         placed.push({ x, z });
-        const prop = this.factory.create(this.pick(kinds), x, z, this.random() * Math.PI * 2);
+        const yaw = this.random() * Math.PI * 2;
+        const prop = this.factory.create(this.pick(kinds), x, z, yaw, built.lighting);
         this.props.push(prop);
-        for (const mesh of prop.meshes) this.propOfMesh.set(mesh, prop);
+        this.propOfMesh.set(prop.mesh, prop);
         break;
       }
     }
   }
 
   private removeProp(prop: Prop) {
-    for (const mesh of prop.meshes) this.propOfMesh.delete(mesh);
-    prop.root.dispose();
+    this.propOfMesh.delete(prop.mesh);
+    prop.mesh.dispose();
     this.props = this.props.filter((p) => p !== prop);
   }
 
   /** Make the crack of light appear on a random wall. */
   private openDoor() {
+    if (!this.level || !this.built) return;
     this.door = new ExitDoor(
       this.scene,
       this.level.theme.exitDoor,

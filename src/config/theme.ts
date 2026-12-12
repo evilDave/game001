@@ -121,9 +121,9 @@ export interface WearEffect {
 }
 
 /**
- * Age and wear on the walls, generated per wall face and laid over the wallpaper. Distances are
- * metres on the wall. Ragged edges use noise along the wall in world space, so they continue
- * smoothly from one wall face to the next.
+ * Age and wear on the walls, laid over the wallpaper: a few generated variants for each kind of
+ * wall face, chosen at random. Distances are metres on the wall. Ragged edges ease out at each
+ * end of a face, so neighbouring faces join without a seam.
  */
 export interface WallWearTheme {
   /** Detail of the wear texture, pixels per metre of wall. */
@@ -131,8 +131,16 @@ export interface WallWearTheme {
   /** Border around each face in the wear texture, pixels; stops faces bleeding into each other. */
   paddingPx: number;
   seed: number;
+  /** Different drawings of wear for each pair of corner kinds a face can have at its ends. */
+  variantsPerCornerPair: number;
   /** How much the reach of each band wanders along its length, share of that reach, 0 to 1. */
-  raggedness: { share: number; /** Size of the wander, metres. */ scaleMetres: number };
+  raggedness: {
+    share: number;
+    /** Size of the wander, metres. */
+    scaleMetres: number;
+    /** Distance from each end of a face over which the wander eases out, metres. */
+    endEaseMetres: number;
+  };
   /** Blotchy unevenness in every effect's strength, share, 0 to 1. */
   blotchiness: { share: number; /** Size of the blotches, metres. */ scaleMetres: number };
   /** Dirt and scuffs along the bottom of the wall. */
@@ -286,7 +294,8 @@ export const DEFAULT_THEME: LevelTheme = {
       pixelsPerMetre: 64,
       paddingPx: 4,
       seed: 4,
-      raggedness: { share: 0.35, scaleMetres: 0.5 },
+      variantsPerCornerPair: 4,
+      raggedness: { share: 0.35, scaleMetres: 0.5, endEaseMetres: 0.5 },
       blotchiness: { share: 0.4, scaleMetres: 0.3 },
       floorGrime: { color: '#4f3f26', strength: 0.4, heightMetres: 0.35 },
       ceilingDust: { color: '#5c5238', strength: 0.4, depthMetres: 0.3 },

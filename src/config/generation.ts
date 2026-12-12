@@ -1,0 +1,53 @@
+/**
+ * How Level 0's map is generated, fresh every round. Sizes are in grid cells; one cell is
+ * cellSizeMetres square. The map mixes small rooms joined by corridors with larger open office
+ * areas broken up by pillars and short walls. Every open cell can be reached from every other.
+ */
+export const GENERATION_CONFIG = {
+  /** Width and depth of the whole map, cells. The outermost ring is always wall. */
+  widthCells: 56,
+  depthCells: 56,
+  /** Width and depth of one cell, metres. */
+  cellSizeMetres: 2,
+  /** Floor-to-ceiling height, metres. */
+  ceilingHeightMetres: 2.7,
+  /** Tries to fit a room or area before giving up on it. */
+  maxPlacementTries: 60,
+  /** Gap kept between rooms and areas, cells (corridors run through it). */
+  roomGapCells: 1,
+  rooms: {
+    count: 45,
+    minSizeCells: 2,
+    maxSizeCells: 5,
+  },
+  openAreas: {
+    count: 5,
+    minSizeCells: 6,
+    maxSizeCells: 10,
+    /** Share of an area's inner cells that become 1-cell pillars, 0 to 1. */
+    pillarShare: 0.06,
+    /** Short straight walls inside each area. */
+    wallSegmentsPerArea: 3,
+    wallSegmentMinCells: 2,
+    wallSegmentMaxCells: 4,
+  },
+  corridors: {
+    /** Share of rooms that get an extra corridor to a nearby room, making loops, 0 to 1. */
+    loopShare: 0.35,
+    /** Each extra corridor goes to one of this many nearest rooms. */
+    loopNearest: 3,
+    /** Corridors that lead nowhere. */
+    deadEnds: 15,
+    deadEndMinCells: 2,
+    deadEndMaxCells: 6,
+  },
+  lights: {
+    /** Closest two ceiling lights may be, cells (counting diagonals). 2 means never side by side. */
+    minSpacingCells: 2,
+    /** Darker stretches: patches where most lights are left out. */
+    darkPatches: 6,
+    darkPatchRadiusCells: 6,
+    /** Share of lights kept inside a dark patch, 0 to 1. */
+    darkPatchKeepShare: 0.15,
+  },
+};

@@ -1,8 +1,8 @@
 /** The goal of a round: find the key hidden among the office objects, then escape. */
 export const GAME_CONFIG = {
   objects: {
-    /** Office objects placed each round, the key included. */
-    count: 15,
+    /** Office objects placed each round, the key included, per open floor cell of the map. */
+    perFloorCell: 0.375,
     /** Closest an object may be to a wall (the edge of its floor cell), metres. */
     wallMarginMetres: 0.35,
     /** Closest two objects may be to each other, metres. */

@@ -151,20 +151,16 @@ export function createCeilingTexture(scene: Scene, theme: CeilingTheme): Dynamic
 /** What a wall face meets at one of its ends. */
 export type CornerKind = 'none' | 'inside' | 'outer';
 
-/** One wall face, as the wear texture needs to know it. */
-export interface WearFace {
+const CORNER_KINDS: CornerKind[] = ['none', 'inside', 'outer'];
+
+/** One drawing of wear for a wall face. */
+interface WearFace {
   lengthMetres: number;
   heightMetres: number;
-  /** Which world axis the face runs along: 0 for x, 1 for z. */
-  axis: 0 | 1;
-  /** World coordinate of the face's start along that axis, metres. */
-  alongStart: number;
-  /** Which way the face runs along the axis from its start: +1 or -1. */
-  alongSign: number;
-  /** World coordinate of the wall line on the other axis, metres. */
-  line: number;
   /** What the face meets at its start and at its end. */
   corners: [CornerKind, CornerKind];
+  /** Shifts the noise so each variant looks different. */
+  noiseOffset: number;
 }
 
 /** A face's area in the wear texture, as texture coordinates: start-bottom and end-top corners. */
@@ -177,8 +173,8 @@ export interface WearRect {
 
 export interface WallWear {
   texture: DynamicTexture;
-  /** One rectangle per face, in the order the faces were given. */
-  rects: WearRect[];
+  /** Where in the texture a variant of wear for a face with these corners is. */
+  rect(start: CornerKind, end: CornerKind, variant: number): WearRect;
 }
 
 /**
@@ -186,18 +182,34 @@ export interface WallWear {
  * other.
  */
 const NOISE_CHANNEL = { ragged: 1, blotch: 2, streak: 3 } as const;
-const NOISE_DECORRELATE = { axis: 517.3, line: 37.1 } as const;
+const NOISE_DECORRELATE = { variant: 517.3, cornerEnd: 37.1 } as const;
 
 /**
- * Age and wear for every wall face, packed into one texture: grime along the floor, dust under
- * the ceiling, dust in inside corners, and scuffing on outer corners. It is used as a
- * multiply layer over the lit wallpaper, so white means no wear.
+ * Age and wear for wall faces, packed into one texture: grime along the floor, dust under the
+ * ceiling, dust in inside corners, and scuffing on outer corners. There are a few variants for
+ * every pair of corner kinds a face can have at its ends; each face uses one at random. The
+ * ragged edges ease back to their usual reach at both ends of a face, so any two variants meet
+ * without a seam. It is used as a multiply layer over the lit wallpaper, so white means no wear.
  */
 export function createWallWearTexture(
   scene: Scene,
   theme: WallWearTheme,
-  faces: WearFace[],
+  lengthMetres: number,
+  heightMetres: number,
 ): WallWear {
+  const faces: WearFace[] = [];
+  for (const start of CORNER_KINDS) {
+    for (const end of CORNER_KINDS) {
+      for (let v = 0; v < theme.variantsPerCornerPair; v++) {
+        faces.push({
+          lengthMetres,
+          heightMetres,
+          corners: [start, end],
+          noiseOffset: faces.length * NOISE_DECORRELATE.variant,
+        });
+      }
+    }
+  }
   const ppm = theme.pixelsPerMetre;
   const pad = theme.paddingPx;
   const slotW = Math.ceil(Math.max(...faces.map((f) => f.lengthMetres)) * ppm) + 2 * pad;
@@ -236,12 +248,12 @@ export function createWallWearTexture(
     const { lengthMetres: len, heightMetres: h } = face;
     const slotX = (index % slotCols) * slotW;
     const slotY = Math.floor(index / slotCols) * slotH;
-    const lineKey = face.line * NOISE_DECORRELATE.line + face.axis * NOISE_DECORRELATE.axis;
+    const lineKey = face.noiseOffset;
     const { raggedness: rag, blotchiness: blotch } = theme;
 
     const cornerEnds = face.corners.map((kind, end) => ({
       kind,
-      along: face.alongStart + face.alongSign * (end === 0 ? 0 : len),
+      along: end * NOISE_DECORRELATE.cornerEnd,
     }));
 
     const faceW = len * ppm;
@@ -251,14 +263,17 @@ export function createWallWearTexture(
       const y = Math.min(h, Math.max(0, h - (py - slotY - pad + 0.5) / ppm));
       for (let px = slotX; px < slotX + slotW; px++) {
         const t = Math.min(len, Math.max(0, (px - slotX - pad + 0.5) / ppm));
-        const along = face.alongStart + face.alongSign * t;
+        const along = t;
+        // Raggedness and blotchiness ease out towards the face's ends, so faces join smoothly.
+        const ease =
+          smoothstep(0, rag.endEaseMetres, t) * smoothstep(0, rag.endEaseMetres, len - t);
         const raggedAlong = vary(
           noise(along / rag.scaleMetres, lineKey, NOISE_CHANNEL.ragged),
-          rag.share,
+          rag.share * ease,
         );
         const blotchy = vary(
           noise(along / blotch.scaleMetres, y / blotch.scaleMetres + lineKey, NOISE_CHANNEL.blotch),
-          blotch.share,
+          blotch.share * ease,
         );
 
         let r = 1;
@@ -328,5 +343,13 @@ export function createWallWearTexture(
   texture.wrapU = Texture.CLAMP_ADDRESSMODE;
   texture.wrapV = Texture.CLAMP_ADDRESSMODE;
   texture.coordinatesIndex = 1;
-  return { texture, rects };
+  return {
+    texture,
+    rect: (start, end, variant) =>
+      rects[
+        (CORNER_KINDS.indexOf(start) * CORNER_KINDS.length + CORNER_KINDS.indexOf(end)) *
+          theme.variantsPerCornerPair +
+          (variant % theme.variantsPerCornerPair)
+      ],
+  };
 }

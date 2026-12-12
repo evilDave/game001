@@ -5,47 +5,79 @@ import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
-import { PointLight } from '@babylonjs/core/Lights/pointLight';
-import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
 import { cellCenter, isFloor, type Level } from './level';
+import { BakedLighting } from './lighting';
 import {
   createCarpetTexture,
   createCeilingTexture,
   createWallWearTexture,
   createWallpaperTexture,
   type CornerKind,
-  type WearFace,
+  type WallWear,
+  type WearRect,
 } from '../textures';
+import type { LevelTheme } from '../config/theme';
+import { RENDERING_CONFIG } from '../config/rendering';
 import { color3 } from '../color';
+import type { Random } from '../random';
 
-/** Collects quads into a single mesh. */
-class QuadMeshBuilder {
+/** Collects subdivided rectangles, with pre-worked-out lighting as vertex colours, into a mesh. */
+class SurfaceBuilder {
   private positions: number[] = [];
   private normals: number[] = [];
   private uvs: number[] = [];
   private uvs2: number[] = [];
+  private colors: number[] = [];
   private indices: number[] = [];
 
+  /** Without lighting, vertex colours are white: for surfaces that glow, like light panels. */
+  constructor(private readonly lighting?: BakedLighting) {}
+
   /**
-   * corners go around the quad's edge; uv gives the texture coordinate of each corner, and uv2
-   * an optional second set (give it for every quad of a mesh or for none).
+   * Add a rectangle from `origin`, spanning `across` and `up`, split into `nu` by `nv` pieces.
+   * uv and uv2 give texture coordinates at a point, from how far across and up it is (0 to 1).
    */
-  add(corners: Vector3[], normal: Vector3, uv: [number, number][], uv2?: [number, number][]) {
+  add(
+    origin: Vector3,
+    across: Vector3,
+    up: Vector3,
+    nu: number,
+    nv: number,
+    normal: Vector3,
+    uv: (fu: number, fv: number, p: Vector3) => [number, number],
+    uv2?: (fu: number, fv: number) => [number, number],
+  ) {
     const base = this.positions.length / 3;
-    corners.forEach((c, i) => {
-      this.positions.push(c.x, c.y, c.z);
-      this.normals.push(normal.x, normal.y, normal.z);
-      this.uvs.push(uv[i][0], uv[i][1]);
-      if (uv2) this.uvs2.push(uv2[i][0], uv2[i][1]);
-    });
-    // Babylon treats a triangle as front-facing when (b - a) x (c - a) points away from the
-    // normal; pick the winding that makes the face look along `normal`.
-    const cross = Vector3.Cross(corners[1].subtract(corners[0]), corners[2].subtract(corners[0]));
-    if (Vector3.Dot(cross, normal) < 0) {
-      this.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
-    } else {
-      this.indices.push(base, base + 2, base + 1, base, base + 3, base + 2);
+    for (let j = 0; j <= nv; j++) {
+      for (let i = 0; i <= nu; i++) {
+        const fu = i / nu;
+        const fv = j / nv;
+        const p = origin.add(across.scale(fu)).addInPlace(up.scale(fv));
+        this.positions.push(p.x, p.y, p.z);
+        this.normals.push(normal.x, normal.y, normal.z);
+        this.uvs.push(...uv(fu, fv, p));
+        if (uv2) this.uvs2.push(...uv2(fu, fv));
+        const light = this.lighting?.at(p.x, p.y, p.z, normal.x, normal.y, normal.z) ?? [1, 1, 1];
+        this.colors.push(...light, 1);
+      }
     }
+    // Babylon treats a triangle as front-facing when (b - a) x (c - a) points away from the
+    // normal; pick the winding that makes the faces look along `normal`.
+    const flip = Vector3.Dot(Vector3.Cross(across, up), normal) >= 0;
+    for (let j = 0; j < nv; j++) {
+      for (let i = 0; i < nu; i++) {
+        const a = base + j * (nu + 1) + i;
+        const b = a + 1;
+        const c = a + nu + 2;
+        const d = a + nu + 1;
+        if (flip) this.indices.push(a, c, b, a, d, c);
+        else this.indices.push(a, b, c, a, c, d);
+      }
+    }
+  }
+
+  get isEmpty(): boolean {
+    return this.indices.length === 0;
   }
 
   build(name: string, scene: Scene): Mesh {
@@ -55,6 +87,7 @@ class QuadMeshBuilder {
     data.normals = this.normals;
     data.uvs = this.uvs;
     if (this.uvs2.length > 0) data.uvs2 = this.uvs2;
+    data.colors = this.colors;
     data.indices = this.indices;
     data.applyToMesh(mesh);
     mesh.freezeWorldMatrix();
@@ -62,12 +95,43 @@ class QuadMeshBuilder {
   }
 }
 
-function surfaceMaterial(name: string, texture: BaseTexture, scene: Scene, lights: number) {
+/** A textured surface lit only by its vertex colours (the lighting worked out in advance). */
+function surfaceMaterial(name: string, texture: BaseTexture, scene: Scene) {
   const material = new StandardMaterial(name, scene);
   material.diffuseTexture = texture;
   material.specularColor = Color3.Black();
-  material.maxSimultaneousLights = lights;
+  // With no live lights, white emissive shows texture x vertex colour.
+  material.emissiveColor = Color3.White();
   return material;
+}
+
+/**
+ * Materials and textures shared by every level built from the same theme and dimensions. Made
+ * once, so a new map each round does not regenerate them.
+ */
+export class LevelMaterials {
+  readonly floor: StandardMaterial;
+  readonly ceiling: StandardMaterial;
+  readonly walls: StandardMaterial;
+  readonly panels: StandardMaterial;
+  readonly wear: WallWear;
+
+  constructor(scene: Scene, theme: LevelTheme, cellSize: number, ceilingHeight: number) {
+    const { textures } = theme;
+    this.floor = surfaceMaterial('carpet', createCarpetTexture(scene, textures.carpet), scene);
+    this.ceiling = surfaceMaterial('ceiling', createCeilingTexture(scene, textures.ceiling), scene);
+    this.walls = surfaceMaterial(
+      'wallpaper',
+      createWallpaperTexture(scene, textures.wallpaper),
+      scene,
+    );
+    this.wear = createWallWearTexture(scene, textures.wallWear, cellSize, ceilingHeight);
+    // The ambient texture multiplies the lit colour, so the wear darkens and tints the wallpaper.
+    this.walls.ambientTexture = this.wear.texture;
+    this.panels = new StandardMaterial('light-panel', scene);
+    this.panels.disableLighting = true;
+    this.panels.emissiveColor = color3(theme.lighting.panel.color);
+  }
 }
 
 type Step = [dCol: number, dRow: number];
@@ -94,202 +158,163 @@ export interface WallFace {
 }
 
 export interface BuiltLevel {
-  /** Meshes the player collides with. */
+  /** Meshes the player collides with (the walls, one per chunk). */
   colliders: Mesh[];
   /** Every wall face, in no particular order. */
   wallFaces: WallFace[];
+  /** The level's lighting, for lighting objects placed in it. */
+  lighting: BakedLighting;
+  /** Remove the level's meshes from the scene (the shared materials stay). */
+  dispose(): void;
 }
 
-/** Turn a parsed level into meshes and lights in the scene. */
-export function buildLevel(scene: Scene, level: Level): BuiltLevel {
+/** Turn a parsed level into meshes in the scene, with its lighting worked out in advance. */
+export function buildLevel(
+  scene: Scene,
+  level: Level,
+  materials: LevelMaterials,
+  random: Random,
+): BuiltLevel {
   const { cellSize: s, ceilingHeight: h } = level;
-  const floor = new QuadMeshBuilder();
-  const ceiling = new QuadMeshBuilder();
-  const walls = new QuadMeshBuilder();
-  const wallFaces: { corners: Vector3[]; normal: Vector3; uv: [number, number][] }[] = [];
-  const wearFaces: WearFace[] = [];
+  const { lighting: lightingTheme, textures } = level.theme;
+  const { chunkSizeCells, bakedLighting } = RENDERING_CONFIG;
+  const n = bakedLighting.subdivisionsPerCell;
+  const lighting = new BakedLighting(level);
 
   const up = new Vector3(0, 1, 0);
   const down = new Vector3(0, -1, 0);
-  const { lighting, textures } = level.theme;
   const fm = textures.carpet.metresPerRepeat;
   const cm = textures.ceiling.metresPerRepeat;
   const wm = textures.wallpaper.metresPerRepeat;
 
+  const chunks = new Map<
+    string,
+    { floor: SurfaceBuilder; ceiling: SurfaceBuilder; walls: SurfaceBuilder }
+  >();
+  const chunkFor = (col: number, row: number) => {
+    const key = `${Math.floor(col / chunkSizeCells)},${Math.floor(row / chunkSizeCells)}`;
+    let chunk = chunks.get(key);
+    if (!chunk) {
+      chunk = {
+        floor: new SurfaceBuilder(lighting),
+        ceiling: new SurfaceBuilder(lighting),
+        walls: new SurfaceBuilder(lighting),
+      };
+      chunks.set(key, chunk);
+    }
+    return chunk;
+  };
+  const wallFaces: WallFace[] = [];
+
   for (let row = 0; row < level.rows; row++) {
     for (let col = 0; col < level.cols; col++) {
       if (!isFloor(level, col, row)) continue;
+      const chunk = chunkFor(col, row);
 
       // Cell bounds in world space (north = +z).
       const x0 = col * s;
       const x1 = x0 + s;
       const z0 = (level.rows - row - 1) * s;
       const z1 = z0 + s;
+      const xAxis = new Vector3(s, 0, 0);
+      const zAxis = new Vector3(0, 0, s);
 
-      floor.add(
-        [
-          new Vector3(x0, 0, z0),
-          new Vector3(x1, 0, z0),
-          new Vector3(x1, 0, z1),
-          new Vector3(x0, 0, z1),
-        ],
-        up,
-        [
-          [x0 / fm, z0 / fm],
-          [x1 / fm, z0 / fm],
-          [x1 / fm, z1 / fm],
-          [x0 / fm, z1 / fm],
-        ],
-      );
-      ceiling.add(
-        [
-          new Vector3(x0, h, z0),
-          new Vector3(x1, h, z0),
-          new Vector3(x1, h, z1),
-          new Vector3(x0, h, z1),
-        ],
-        down,
-        [
-          [x0 / cm, z0 / cm],
-          [x1 / cm, z0 / cm],
-          [x1 / cm, z1 / cm],
-          [x0 / cm, z1 / cm],
-        ],
-      );
+      chunk.floor.add(new Vector3(x0, 0, z0), xAxis, zAxis, n, n, up, (_u, _v, p) => [
+        p.x / fm,
+        p.z / fm,
+      ]);
+      chunk.ceiling.add(new Vector3(x0, h, z0), xAxis, zAxis, n, n, down, (_u, _v, p) => [
+        p.x / cm,
+        p.z / cm,
+      ]);
 
       // A wall face on each side that borders a non-floor cell, facing into this cell.
-      // Each edge runs from (ax, az) to (bx, az|bz); u runs along the edge, v up the wall.
-      // `out` steps through the wall, `along` steps from a towards b (in grid columns and rows).
+      // Each edge runs from a to b; `out` steps through the wall, `along` from a towards b.
       const sides: { a: number[]; b: number[]; n: Vector3; out: Step; along: Step }[] = [
         { a: [x0, z1], b: [x1, z1], n: new Vector3(0, 0, -1), out: [0, -1], along: [1, 0] },
         { a: [x1, z0], b: [x0, z0], n: new Vector3(0, 0, 1), out: [0, 1], along: [-1, 0] },
         { a: [x1, z1], b: [x1, z0], n: new Vector3(-1, 0, 0), out: [1, 0], along: [0, 1] },
         { a: [x0, z0], b: [x0, z1], n: new Vector3(1, 0, 0), out: [-1, 0], along: [0, -1] },
       ];
-      for (const { a, b, n, out, along } of sides) {
+      for (const { a, b, n: normal, out, along } of sides) {
         if (isFloor(level, col + out[0], row + out[1])) continue;
         // Distance along the wall in world units, so wallpaper lines up between cells.
-        const ua = (n.x !== 0 ? a[1] : a[0]) / wm;
-        const ub = (n.x !== 0 ? b[1] : b[0]) / wm;
-        wallFaces.push({
-          corners: [
-            new Vector3(a[0], 0, a[1]),
-            new Vector3(b[0], 0, b[1]),
-            new Vector3(b[0], h, b[1]),
-            new Vector3(a[0], h, a[1]),
-          ],
-          normal: n,
-          uv: [
-            [ua, 0],
-            [ub, 0],
-            [ub, h / wm],
-            [ua, h / wm],
-          ],
-        });
-        const alongAxis = n.x !== 0 ? 1 : 0;
+        const ua = (normal.x !== 0 ? a[1] : a[0]) / wm;
+        const ub = (normal.x !== 0 ? b[1] : b[0]) / wm;
         const back: Step = [-along[0], -along[1]];
-        wearFaces.push({
-          lengthMetres: s,
-          heightMetres: h,
-          axis: alongAxis,
-          alongStart: a[alongAxis],
-          alongSign: Math.sign(b[alongAxis] - a[alongAxis]),
-          line: a[1 - alongAxis],
-          corners: [cornerAt(level, col, row, back, out), cornerAt(level, col, row, along, out)],
-        });
+        const rect: WearRect = materials.wear.rect(
+          cornerAt(level, col, row, back, out),
+          cornerAt(level, col, row, along, out),
+          Math.floor(random() * textures.wallWear.variantsPerCornerPair),
+        );
+        const start = new Vector3(a[0], 0, a[1]);
+        const end = new Vector3(b[0], 0, b[1]);
+        chunk.walls.add(
+          start,
+          end.subtract(start),
+          new Vector3(0, h, 0),
+          n,
+          bakedLighting.wallRows,
+          normal,
+          (fu, fv) => [ua + (ub - ua) * fu, (fv * h) / wm],
+          (fu, fv) => [rect.u0 + (rect.u1 - rect.u0) * fu, rect.v0 + (rect.v1 - rect.v0) * fv],
+        );
+        wallFaces.push({ floorCenter: Vector3.Center(start, end), normal });
       }
     }
   }
 
-  const wear = createWallWearTexture(scene, textures.wallWear, wearFaces);
-  wallFaces.forEach(({ corners, normal, uv }, i) => {
-    const { u0, v0, u1, v1 } = wear.rects[i];
-    walls.add(corners, normal, uv, [
-      [u0, v0],
-      [u1, v0],
-      [u1, v1],
-      [u0, v1],
-    ]);
-  });
-
-  // Lights: an emissive panel in the ceiling plus a point light just below it.
-  const panels = new QuadMeshBuilder();
-  for (const position of level.lights) {
-    const { x, z } = cellCenter(level, position);
-    const y = h - lighting.panel.ceilingGapMetres;
-    const hx = lighting.panel.widthMetres / 2;
-    const hz = lighting.panel.lengthMetres / 2;
-    panels.add(
-      [
-        new Vector3(x - hx, y, z - hz),
-        new Vector3(x + hx, y, z - hz),
-        new Vector3(x + hx, y, z + hz),
-        new Vector3(x - hx, y, z + hz),
-      ],
-      down,
-      [
-        [0, 0],
-        [1, 0],
-        [1, 1],
-        [0, 1],
-      ],
-    );
-    const light = new PointLight(
-      `light-${position.col}-${position.row}`,
-      new Vector3(x, h - lighting.point.dropBelowCeilingMetres, z),
-      scene,
-    );
-    light.diffuse = color3(lighting.point.color);
-    light.specular = Color3.Black();
-    light.intensity = lighting.point.intensity;
-    light.range = lighting.point.rangeMetres;
+  const meshes: Mesh[] = [];
+  const colliders: Mesh[] = [];
+  for (const [key, chunk] of chunks) {
+    const floor = chunk.floor.build(`floor-${key}`, scene);
+    floor.material = materials.floor;
+    floor.isPickable = false;
+    const ceiling = chunk.ceiling.build(`ceiling-${key}`, scene);
+    ceiling.material = materials.ceiling;
+    ceiling.isPickable = false;
+    meshes.push(floor, ceiling);
+    if (!chunk.walls.isEmpty) {
+      const walls = chunk.walls.build(`walls-${key}`, scene);
+      walls.material = materials.walls;
+      walls.checkCollisions = true;
+      meshes.push(walls);
+      colliders.push(walls);
+    }
   }
 
-  // Soft fill light so nothing is pitch black between the panels.
-  const fill = new HemisphericLight('fill', up, scene);
-  fill.diffuse = color3(lighting.fill.skyColor);
-  fill.groundColor = color3(lighting.fill.groundColor);
-  fill.specular = Color3.Black();
-  fill.intensity = lighting.fill.intensity;
-
-  const lightCount = level.lights.length + 1;
-  const floorMesh = floor.build('floor', scene);
-  floorMesh.material = surfaceMaterial(
-    'carpet',
-    createCarpetTexture(scene, textures.carpet),
-    scene,
-    lightCount,
-  );
-  const ceilingMesh = ceiling.build('ceiling', scene);
-  ceilingMesh.material = surfaceMaterial(
-    'ceiling',
-    createCeilingTexture(scene, textures.ceiling),
-    scene,
-    lightCount,
-  );
-  const wallMesh = walls.build('walls', scene);
-  const wallMaterial = surfaceMaterial(
-    'wallpaper',
-    createWallpaperTexture(scene, textures.wallpaper),
-    scene,
-    lightCount,
-  );
-  // The ambient texture multiplies the lit colour, so the wear darkens and tints the wallpaper.
-  wallMaterial.ambientTexture = wear.texture;
-  wallMesh.material = wallMaterial;
-  wallMesh.checkCollisions = true;
-
-  const panelMesh = panels.build('light-panels', scene);
-  const panelMaterial = new StandardMaterial('light-panel', scene);
-  panelMaterial.disableLighting = true;
-  panelMaterial.emissiveColor = color3(lighting.panel.color);
-  panelMesh.material = panelMaterial;
+  // Light panels: glowing rectangles in the ceiling, where the lights are.
+  const panels = new SurfaceBuilder();
+  const { panel } = lightingTheme;
+  for (const position of level.lights) {
+    const { x, z } = cellCenter(level, position);
+    panels.add(
+      new Vector3(
+        x - panel.widthMetres / 2,
+        h - panel.ceilingGapMetres,
+        z - panel.lengthMetres / 2,
+      ),
+      new Vector3(panel.widthMetres, 0, 0),
+      new Vector3(0, 0, panel.lengthMetres),
+      1,
+      1,
+      down,
+      (fu, fv) => [fu, fv],
+    );
+  }
+  if (!panels.isEmpty) {
+    const panelMesh = panels.build('light-panels', scene);
+    panelMesh.material = materials.panels;
+    panelMesh.isPickable = false;
+    meshes.push(panelMesh);
+  }
 
   return {
-    colliders: [wallMesh],
-    wallFaces: wallFaces.map(({ corners, normal }) => ({
-      floorCenter: Vector3.Center(corners[0], corners[1]),
-      normal,
-    })),
+    colliders,
+    wallFaces,
+    lighting,
+    dispose: () => {
+      for (const mesh of meshes) mesh.dispose();
+    },
   };
 }
