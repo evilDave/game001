@@ -14,8 +14,12 @@ Scripts: `npm start` / `npm run dev`, `npm run build`, `npm run typecheck`, `npm
 - Make as few assumptions as possible. When something is unclear, ask instead of guessing.
 - Always confirm before creating a new feature, even when the request seems clear.
 
-### Record larger design decisions
+### Record design decisions
 
+- [docs/design.md](docs/design.md) is the living design document: the vision, genre reference,
+  decisions (with reasons), milestones and open questions. Keep it up to date as we go: whenever a
+  design decision is made or changed, record it there in the same change. Check it before
+  proposing anything, so new work does not contradict earlier decisions.
 - For larger design questions, record the decisions and the reasoning behind them in the repo.
 - Use [OpenSpec](https://github.com/Fission-AI/OpenSpec) for this when it is needed. It is not set
   up yet: set it up the first time it is needed, after confirming.
