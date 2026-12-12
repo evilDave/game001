@@ -21,3 +21,10 @@ npm start      # or: npm run dev
 | `npm run lint:fix`          | Lint and auto-fix                      |
 | `npm run format`            | Format everything with Prettier        |
 | `npm run format:check`      | Check formatting without writing       |
+
+## Deployment
+
+Every push to `main` runs lint, the formatting check, the typecheck and the build in GitHub
+Actions ([.github/workflows/deploy.yml](.github/workflows/deploy.yml)), then deploys the build to
+GitHub Pages at <https://evildave.github.io/game001/>. If any check fails, the live site is left as
+it was. A deploy can also be started by hand from the repository's Actions tab.

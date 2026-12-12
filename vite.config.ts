@@ -1,6 +1,8 @@
 import { defineConfig } from 'vite';
 
 export default defineConfig({
+  // Relative asset paths, so the build works at any URL path (GitHub Pages serves it at /game001/).
+  base: './',
   server: {
     open: true,
   },
