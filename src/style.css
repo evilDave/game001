@@ -109,8 +109,11 @@ body {
 #key-icon {
   position: absolute;
   right: 1.5em;
-  bottom: 1.5em;
-  width: 3em;
+  /* Extra room below, since the turned key reaches lower than its box. */
+  bottom: 2.25em;
+  width: 4.5em;
+  /* Turned so the key points up and to the right. */
+  transform: rotate(-45deg);
   color: #d8b45a;
   filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.8));
 }
