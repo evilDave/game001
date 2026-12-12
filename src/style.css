@@ -173,9 +173,11 @@ body.touch-mode #touch-controls {
   border-radius: 999px;
 }
 
+/* Halfway down the left edge, above the joystick. */
 #look-button {
-  right: calc(var(--joystick-margin) + env(safe-area-inset-right));
-  bottom: calc(var(--joystick-margin) + env(safe-area-inset-bottom));
+  left: calc(var(--joystick-margin) + env(safe-area-inset-left));
+  top: 50%;
+  transform: translateY(-50%);
   padding: 1.1em 1.4em;
   font-size: 1.1rem;
 }
@@ -188,7 +190,21 @@ body.touch-mode #touch-controls {
   font-size: 1rem;
 }
 
-/* The look-closer button takes the bottom-right corner, so the key icon sits above it. */
-body.touch-mode #key-icon {
-  bottom: 7.5em;
+/* The map of where the player has walked. Sizes come from MINIMAP_CONFIG. */
+#minimap {
+  position: absolute;
+  left: calc(var(--minimap-margin) + env(safe-area-inset-left));
+  top: calc(var(--minimap-margin) + env(safe-area-inset-top));
+}
+
+/* By touch, tapping the small map opens and closes the large one. */
+body.touch-mode #minimap {
+  pointer-events: auto;
+}
+
+#minimap-large {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
 }

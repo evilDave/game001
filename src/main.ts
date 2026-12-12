@@ -17,6 +17,7 @@ import { RENDERING_CONFIG } from './config/rendering';
 import { GAME_CONFIG } from './config/game';
 import { EscapeRound } from './escapeRound';
 import { Hud } from './hud';
+import { Minimap } from './minimap';
 import { TouchControls } from './touchControls';
 import { TOUCH_CONFIG } from './config/touch';
 
@@ -75,7 +76,8 @@ function formatTime(seconds: number): string {
 
 let escaped = false;
 const hud = new Hud(() => round.interact());
-const round = new EscapeRound(scene, DEFAULT_THEME, camera, player, hud, (seconds) => {
+const minimap = new Minimap(player);
+const round = new EscapeRound(scene, DEFAULT_THEME, camera, player, hud, minimap, (seconds) => {
   escaped = true;
   // Walking through the light takes the player back to where they started.
   player.reset(spawnOf(level));

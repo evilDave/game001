@@ -6,4 +6,6 @@ export const CONTROLS_CONFIG = {
   right: ['KeyD', 'ArrowRight'],
   /** Look closer at (or pick up) the object in the middle of the view. */
   interact: ['KeyE'],
+  /** Open or close the large map. */
+  map: ['KeyM'],
 };

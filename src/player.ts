@@ -88,6 +88,11 @@ export class PlayerController {
     return { x: this.body.position.x, z: this.body.position.z };
   }
 
+  /** The way the player faces, radians: 0 looks north (+z), positive turns east (+x). */
+  get yawRadians(): number {
+    return this.yaw;
+  }
+
   /** True while the player is in the game: mouse captured, or playing by touch. */
   get isActive(): boolean {
     return document.pointerLockElement === this.canvas || this.touchActive;

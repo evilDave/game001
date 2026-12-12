@@ -26,8 +26,9 @@ export const GAME_CONFIG = {
     /** The start and pause screen's control hints. */
     hint: {
       mouse:
-        'WASD or arrow keys to walk, mouse to look, E to look closer, Esc to release the mouse',
-      touch: 'Joystick to walk, drag to look, Look closer when something is in reach, ❚❚ to pause',
+        'WASD or arrow keys to walk, mouse to look, E to look closer, M for the map, Esc to release the mouse',
+      touch:
+        'Joystick to walk, drag to look, Look closer when something is in reach, tap the map to enlarge it, ❚❚ to pause',
     },
     /** Shown while an object is in reach. */
     interactPrompt: 'E: look closer',

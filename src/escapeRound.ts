@@ -13,6 +13,7 @@ import type { Random } from './random';
 import type { LevelTheme } from './config/theme';
 import type { Hud } from './hud';
 import { ExitDoor } from './exitDoor';
+import type { Minimap } from './minimap';
 
 /**
  * One round of the game: office objects are scattered over the floor, and one of them, which
@@ -40,6 +41,7 @@ export class EscapeRound {
     private readonly camera: Camera,
     private readonly player: PlayerController,
     private readonly hud: Hud,
+    private readonly minimap: Minimap,
     /** Called once, when the player escapes, with the time taken in seconds. */
     private readonly onEscape: (seconds: number) => void,
   ) {
@@ -61,6 +63,7 @@ export class EscapeRound {
     this.finished = false;
     this.elapsedSeconds = 0;
     this.hud.reset();
+    this.minimap.start(level);
 
     this.level = level;
     this.built = built;
@@ -73,6 +76,7 @@ export class EscapeRound {
   /** Advance by dt seconds. */
   update(dt: number) {
     if (this.finished) return;
+    this.minimap.update();
     const active = this.player.isActive;
     if (active) this.elapsedSeconds += dt;
     this.hud.update(dt);
@@ -86,6 +90,7 @@ export class EscapeRound {
       if (Math.hypot(dx, dz) < GAME_CONFIG.exitReachMetres) {
         this.finished = true;
         this.hud.reset();
+        this.minimap.setLargeOpen(false);
         this.onEscape(this.elapsedSeconds);
       }
     }
@@ -103,6 +108,7 @@ export class EscapeRound {
       this.openDoor();
     } else {
       this.hud.showMessage(prop.kind.message, GAME_CONFIG.messageSeconds);
+      this.minimap.markChecked(prop.x, prop.z);
     }
   }
 
@@ -160,6 +166,7 @@ export class EscapeRound {
       this.pick(this.built.wallFaces),
       this.built.colliders,
     );
+    this.minimap.showExit(this.door.floorPosition.x, this.door.floorPosition.z);
   }
 
   private pick<T>(items: T[]): T {
