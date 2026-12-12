@@ -1,16 +1,16 @@
+import type { HumTheme } from '../config/theme';
+
 /**
  * The background room noise, generated with the Web Audio API (design decision 7): the electrical
- * hum and buzz of fluorescent lights over a low rumble of air handling.
+ * hum and buzz of fluorescent lights over a low rumble of air handling. All settings come from
+ * the level theme's HumTheme.
  *
  * Browsers only allow audio to start after a user gesture, so call start() from a click.
  */
-
-/** Mains frequency the lights hum at. Fluorescent ballasts buzz at twice this. */
-const MAINS_HZ = 60;
-const VOLUME = 0.22;
-
 export class RoomHum {
   private context: AudioContext | null = null;
+
+  constructor(private readonly theme: HumTheme) {}
 
   /** Start the hum, or resume it if paused. */
   start() {
@@ -27,38 +27,39 @@ export class RoomHum {
   }
 
   private build(ctx: AudioContext) {
+    const { theme } = this;
     const master = ctx.createGain();
-    master.gain.value = VOLUME;
+    master.gain.value = theme.volume;
     master.connect(ctx.destination);
 
     // The mains hum itself: a low sine.
-    this.tone(ctx, 'sine', MAINS_HZ, 0.35, master);
+    this.tone(ctx, 'sine', theme.mainsHz, theme.mainsGain, master);
 
-    // The ballast buzz: a sawtooth at twice mains, softened by a low-pass filter.
+    // The fittings' buzz: a sawtooth at a harmonic of mains, softened by a low-pass filter.
     const buzzFilter = ctx.createBiquadFilter();
     buzzFilter.type = 'lowpass';
-    buzzFilter.frequency.value = 450;
+    buzzFilter.frequency.value = theme.buzz.lowpassHz;
     buzzFilter.connect(master);
-    this.tone(ctx, 'sawtooth', MAINS_HZ * 2, 0.12, buzzFilter);
-    this.tone(ctx, 'sine', MAINS_HZ * 4, 0.03, master);
+    this.tone(ctx, 'sawtooth', theme.mainsHz * theme.buzz.harmonic, theme.buzz.gain, buzzFilter);
+    this.tone(ctx, 'sine', theme.mainsHz * theme.overtone.harmonic, theme.overtone.gain, master);
 
     // Air handling: looping noise, low-passed into a soft rumble.
     const noise = ctx.createBufferSource();
-    noise.buffer = this.noiseBuffer(ctx, 3);
+    noise.buffer = this.noiseBuffer(ctx, theme.air.loopSeconds);
     noise.loop = true;
     const airFilter = ctx.createBiquadFilter();
     airFilter.type = 'lowpass';
-    airFilter.frequency.value = 700;
+    airFilter.frequency.value = theme.air.lowpassHz;
     const airGain = ctx.createGain();
-    airGain.gain.value = 0.18;
+    airGain.gain.value = theme.air.gain;
     noise.connect(airFilter).connect(airGain).connect(master);
     noise.start();
 
-    // A slow, slight wobble in the overall level so it does not sound perfectly static.
+    // A slow, slight rise and fall in the overall level so it does not sound perfectly static.
     const wobble = ctx.createOscillator();
-    wobble.frequency.value = 0.23;
+    wobble.frequency.value = theme.wobble.rateHz;
     const wobbleDepth = ctx.createGain();
-    wobbleDepth.gain.value = VOLUME * 0.08;
+    wobbleDepth.gain.value = theme.volume * theme.wobble.depth;
     wobble.connect(wobbleDepth).connect(master.gain);
     wobble.start();
   }
@@ -79,6 +80,7 @@ export class RoomHum {
     osc.start();
   }
 
+  /** White noise, in the range -1 to 1. */
   private noiseBuffer(ctx: AudioContext, seconds: number): AudioBuffer {
     const buffer = ctx.createBuffer(1, ctx.sampleRate * seconds, ctx.sampleRate);
     const data = buffer.getChannelData(0);

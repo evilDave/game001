@@ -8,21 +8,8 @@ import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { PointLight } from '@babylonjs/core/Lights/pointLight';
 import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
 import { cellCenter, isFloor, type Level } from './level';
-import {
-  TEXTURE_METRES,
-  createCarpetTexture,
-  createCeilingTexture,
-  createWallpaperTexture,
-} from '../textures';
-
-/** Ceiling light panel size in metres (x by z). */
-const PANEL_WIDTH = 0.6;
-const PANEL_LENGTH = 1.2;
-/** How far below the ceiling each light's point source sits. */
-const LIGHT_DROP = 0.4;
-const LIGHT_COLOR = new Color3(1, 0.96, 0.84);
-const LIGHT_INTENSITY = 0.55;
-const LIGHT_RANGE = 7;
+import { createCarpetTexture, createCeilingTexture, createWallpaperTexture } from '../textures';
+import { color3 } from '../color';
 
 /** Collects quads into a single mesh. */
 class QuadMeshBuilder {
@@ -84,9 +71,10 @@ export function buildLevel(scene: Scene, level: Level): BuiltLevel {
 
   const up = new Vector3(0, 1, 0);
   const down = new Vector3(0, -1, 0);
-  const fm = TEXTURE_METRES.carpet;
-  const cm = TEXTURE_METRES.ceiling;
-  const wm = TEXTURE_METRES.wallpaper;
+  const { lighting, textures } = level.theme;
+  const fm = textures.carpet.metresPerRepeat;
+  const cm = textures.ceiling.metresPerRepeat;
+  const wm = textures.wallpaper.metresPerRepeat;
 
   for (let row = 0; row < level.rows; row++) {
     for (let col = 0; col < level.cols; col++) {
@@ -175,9 +163,9 @@ export function buildLevel(scene: Scene, level: Level): BuiltLevel {
   const panels = new QuadMeshBuilder();
   for (const position of level.lights) {
     const { x, z } = cellCenter(level, position);
-    const y = h - 0.01;
-    const hx = PANEL_WIDTH / 2;
-    const hz = PANEL_LENGTH / 2;
+    const y = h - lighting.panel.ceilingGapMetres;
+    const hx = lighting.panel.widthMetres / 2;
+    const hz = lighting.panel.lengthMetres / 2;
     panels.add(
       [
         new Vector3(x - hx, y, z - hz),
@@ -195,31 +183,41 @@ export function buildLevel(scene: Scene, level: Level): BuiltLevel {
     );
     const light = new PointLight(
       `light-${position.col}-${position.row}`,
-      new Vector3(x, h - LIGHT_DROP, z),
+      new Vector3(x, h - lighting.point.dropBelowCeilingMetres, z),
       scene,
     );
-    light.diffuse = LIGHT_COLOR;
+    light.diffuse = color3(lighting.point.color);
     light.specular = Color3.Black();
-    light.intensity = LIGHT_INTENSITY;
-    light.range = LIGHT_RANGE;
+    light.intensity = lighting.point.intensity;
+    light.range = lighting.point.rangeMetres;
   }
 
   // Soft fill light so nothing is pitch black between the panels.
   const fill = new HemisphericLight('fill', up, scene);
-  fill.diffuse = new Color3(1, 0.95, 0.8);
-  fill.groundColor = new Color3(0.55, 0.52, 0.42);
+  fill.diffuse = color3(lighting.fill.skyColor);
+  fill.groundColor = color3(lighting.fill.groundColor);
   fill.specular = Color3.Black();
-  fill.intensity = 0.35;
+  fill.intensity = lighting.fill.intensity;
 
   const lightCount = level.lights.length + 1;
   const floorMesh = floor.build('floor', scene);
-  floorMesh.material = surfaceMaterial('carpet', createCarpetTexture(scene), scene, lightCount);
+  floorMesh.material = surfaceMaterial(
+    'carpet',
+    createCarpetTexture(scene, textures.carpet),
+    scene,
+    lightCount,
+  );
   const ceilingMesh = ceiling.build('ceiling', scene);
-  ceilingMesh.material = surfaceMaterial('ceiling', createCeilingTexture(scene), scene, lightCount);
+  ceilingMesh.material = surfaceMaterial(
+    'ceiling',
+    createCeilingTexture(scene, textures.ceiling),
+    scene,
+    lightCount,
+  );
   const wallMesh = walls.build('walls', scene);
   wallMesh.material = surfaceMaterial(
     'wallpaper',
-    createWallpaperTexture(scene),
+    createWallpaperTexture(scene, textures.wallpaper),
     scene,
     lightCount,
   );
@@ -228,7 +226,7 @@ export function buildLevel(scene: Scene, level: Level): BuiltLevel {
   const panelMesh = panels.build('light-panels', scene);
   const panelMaterial = new StandardMaterial('light-panel', scene);
   panelMaterial.disableLighting = true;
-  panelMaterial.emissiveColor = new Color3(1, 0.98, 0.9);
+  panelMaterial.emissiveColor = color3(lighting.panel.color);
   panelMesh.material = panelMaterial;
 
   return { colliders: [wallMesh] };

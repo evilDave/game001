@@ -11,6 +11,9 @@
  * Row 0 is the north edge of the map. Cells outside the grid count as walls.
  */
 
+import { DEFAULT_THEME, type LevelTheme } from '../config/theme';
+import { deepMerge, type DeepPartial } from '../deepMerge';
+
 export type Facing = 'north' | 'east' | 'south' | 'west';
 
 export interface LevelDefinition {
@@ -21,6 +24,8 @@ export interface LevelDefinition {
   ceilingHeight: number;
   /** The direction the player faces at the start. */
   spawnFacing: Facing;
+  /** Changes to the default look and sound (DEFAULT_THEME) for this level. */
+  theme?: DeepPartial<LevelTheme>;
   grid: string[];
 }
 
@@ -39,6 +44,8 @@ export interface Level {
   floor: boolean[][];
   lights: GridPosition[];
   spawn: GridPosition & { facing: Facing };
+  /** The full theme: DEFAULT_THEME with this level's changes applied. */
+  theme: LevelTheme;
 }
 
 const FLOOR_CHARS = new Set(['.', 'L', 'S']);
@@ -83,6 +90,7 @@ export function parseLevel(def: LevelDefinition): Level {
     floor,
     lights,
     spawn: { ...spawn, facing: def.spawnFacing },
+    theme: deepMerge(DEFAULT_THEME, def.theme),
   };
 }
 

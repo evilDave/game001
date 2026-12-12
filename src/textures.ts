@@ -1,19 +1,15 @@
 import type { Scene } from '@babylonjs/core/scene';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
+import { RENDERING_CONFIG } from './config/rendering';
+import type { CarpetTheme, CeilingTheme, WallpaperTheme } from './config/theme';
+import { rgba } from './color';
 import { createRandom, type Random } from './random';
 
 /**
- * Textures generated in code (design decision 7). Every texture tiles seamlessly, and each is
- * seeded so it looks the same on every load.
+ * Textures generated in code (design decision 7), from the settings in a level's theme. Every
+ * texture tiles seamlessly, and the seed makes it look the same on every load.
  */
-
-/** How many metres of surface one repeat of each texture covers. */
-export const TEXTURE_METRES = {
-  wallpaper: 1,
-  carpet: 2,
-  ceiling: 1.2,
-} as const;
 
 function createCanvas(size: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const canvas = document.createElement('canvas');
@@ -27,7 +23,7 @@ function toTexture(name: string, canvas: HTMLCanvasElement, scene: Scene): Dynam
   const texture = new DynamicTexture(name, canvas, scene, true);
   texture.wrapU = Texture.WRAP_ADDRESSMODE;
   texture.wrapV = Texture.WRAP_ADDRESSMODE;
-  texture.anisotropicFilteringLevel = 8;
+  texture.anisotropicFilteringLevel = RENDERING_CONFIG.textureAnisotropy;
   texture.update();
   return texture;
 }
@@ -63,88 +59,89 @@ function wrappedCircle(
 }
 
 /** Mono-yellow wallpaper with faint vertical stripes and a small repeating motif. */
-export function createWallpaperTexture(scene: Scene): DynamicTexture {
-  const size = 512;
-  const stripe = size / 8;
-  const random = createRandom(1);
+export function createWallpaperTexture(scene: Scene, theme: WallpaperTheme): DynamicTexture {
+  const { resolution: size, stripes, motif } = theme;
+  const spacing = size / stripes.perRepeat;
+  const random = createRandom(theme.seed);
   const [canvas, ctx] = createCanvas(size);
 
-  ctx.fillStyle = 'rgb(198, 184, 108)';
+  ctx.fillStyle = theme.baseColor;
   ctx.fillRect(0, 0, size, size);
 
-  ctx.fillStyle = 'rgba(120, 100, 40, 0.16)';
-  for (let x = 0; x < size; x += stripe) {
-    ctx.fillRect(x, 0, 2, size);
-    ctx.fillRect(x + 5, 0, 1, size);
+  ctx.fillStyle = rgba(stripes.color, stripes.opacity);
+  for (let x = 0; x < size; x += spacing) {
+    ctx.fillRect(x, 0, stripes.widthPx, size);
+    ctx.fillRect(x + stripes.secondLineOffsetPx, 0, stripes.secondLineWidthPx, size);
   }
 
-  ctx.fillStyle = 'rgba(140, 120, 50, 0.12)';
-  for (let x = stripe / 2; x < size; x += stripe) {
-    for (let y = stripe / 2; y < size; y += stripe) {
+  ctx.fillStyle = rgba(motif.color, motif.opacity);
+  for (let x = spacing / 2; x < size; x += spacing) {
+    for (let y = spacing / 2; y < size; y += spacing) {
       ctx.beginPath();
-      ctx.moveTo(x, y - 7);
-      ctx.lineTo(x + 5, y);
-      ctx.lineTo(x, y + 7);
-      ctx.lineTo(x - 5, y);
+      ctx.moveTo(x, y - motif.halfHeightPx);
+      ctx.lineTo(x + motif.halfWidthPx, y);
+      ctx.lineTo(x, y + motif.halfHeightPx);
+      ctx.lineTo(x - motif.halfWidthPx, y);
       ctx.closePath();
       ctx.fill();
     }
   }
 
-  addNoise(ctx, size, random, 10);
+  addNoise(ctx, size, random, theme.noiseAmount);
   return toTexture('wallpaper', canvas, scene);
 }
 
-/** Speckled, slightly mottled beige-brown office carpet. */
-export function createCarpetTexture(scene: Scene): DynamicTexture {
-  const size = 1024;
-  const random = createRandom(2);
+/** Speckled, slightly mottled office carpet. */
+export function createCarpetTexture(scene: Scene, theme: CarpetTheme): DynamicTexture {
+  const { resolution: size, mottling, flecks } = theme;
+  const random = createRandom(theme.seed);
   const [canvas, ctx] = createCanvas(size);
 
-  ctx.fillStyle = 'rgb(152, 134, 92)';
+  ctx.fillStyle = theme.baseColor;
   ctx.fillRect(0, 0, size, size);
 
-  // Low-frequency mottling: soft light and dark patches.
-  for (let i = 0; i < 160; i++) {
-    const dark = random() < 0.5;
-    ctx.fillStyle = dark ? 'rgba(90, 75, 45, 0.05)' : 'rgba(200, 185, 140, 0.04)';
-    wrappedCircle(ctx, size, random() * size, random() * size, 20 + random() * 90);
+  const darkPatch = rgba(mottling.darkColor, mottling.darkOpacity);
+  const lightPatch = rgba(mottling.lightColor, mottling.lightOpacity);
+  for (let i = 0; i < mottling.count; i++) {
+    ctx.fillStyle = random() < mottling.darkShare ? darkPatch : lightPatch;
+    const radius = mottling.minRadiusPx + random() * (mottling.maxRadiusPx - mottling.minRadiusPx);
+    wrappedCircle(ctx, size, random() * size, random() * size, radius);
   }
 
-  // Fibre flecks.
-  for (let i = 0; i < 12000; i++) {
-    const v = random();
-    ctx.fillStyle = v < 0.5 ? 'rgba(80, 65, 40, 0.35)' : 'rgba(205, 190, 150, 0.3)';
-    ctx.fillRect(Math.floor(random() * size), Math.floor(random() * size), 2, 2);
+  const darkFleck = rgba(flecks.darkColor, flecks.darkOpacity);
+  const lightFleck = rgba(flecks.lightColor, flecks.lightOpacity);
+  for (let i = 0; i < flecks.count; i++) {
+    ctx.fillStyle = random() < flecks.darkShare ? darkFleck : lightFleck;
+    const x = Math.floor(random() * size);
+    const y = Math.floor(random() * size);
+    ctx.fillRect(x, y, flecks.sizePx, flecks.sizePx);
   }
 
-  addNoise(ctx, size, random, 36);
+  addNoise(ctx, size, random, theme.noiseAmount);
   return toTexture('carpet', canvas, scene);
 }
 
-/** Off-white acoustic ceiling tiles (2 x 2 per repeat) in a metal grid. */
-export function createCeilingTexture(scene: Scene): DynamicTexture {
-  const size = 512;
-  const tile = size / 2;
-  const bar = 6;
-  const random = createRandom(3);
+/** Acoustic ceiling tiles in a metal grid. */
+export function createCeilingTexture(scene: Scene, theme: CeilingTheme): DynamicTexture {
+  const { resolution: size, pits, grid } = theme;
+  const tile = size / theme.tilesPerRepeat;
+  const random = createRandom(theme.seed);
   const [canvas, ctx] = createCanvas(size);
 
-  ctx.fillStyle = 'rgb(222, 218, 200)';
+  ctx.fillStyle = theme.baseColor;
   ctx.fillRect(0, 0, size, size);
 
-  // Pits in the tile surface.
-  ctx.fillStyle = 'rgba(80, 75, 60, 0.18)';
-  for (let i = 0; i < 5000; i++) {
+  ctx.fillStyle = rgba(pits.color, pits.opacity);
+  for (let i = 0; i < pits.count; i++) {
     ctx.fillRect(Math.floor(random() * size), Math.floor(random() * size), 1, 1);
   }
-  addNoise(ctx, size, random, 12);
+  addNoise(ctx, size, random, theme.noiseAmount);
 
-  // The grid bars, centred on tile edges; drawn at -bar/2 and size-bar/2 so they wrap.
-  ctx.fillStyle = 'rgb(196, 192, 176)';
+  // Grid bars are centred on tile edges; the ones at 0 and size overlap the edge, so they wrap.
+  ctx.fillStyle = grid.color;
   for (let p = 0; p <= size; p += tile) {
-    ctx.fillRect(p - bar / 2, 0, bar, size);
-    ctx.fillRect(0, p - bar / 2, size, bar);
+    ctx.fillRect(p - grid.widthPx / 2, 0, grid.widthPx, size);
+    ctx.fillRect(0, p - grid.widthPx / 2, size, grid.widthPx);
   }
 
   return toTexture('ceiling', canvas, scene);
