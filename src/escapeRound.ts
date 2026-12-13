@@ -16,7 +16,7 @@ import { ExitDoor } from './exitDoor';
 import type { Minimap } from './minimap';
 import { Creature } from './creature';
 import { CREATURE_CONFIG } from './config/creature';
-import type { CreatureTaps } from './audio/creatureTaps';
+import type { CreatureSounds } from './audio/creatureSounds';
 
 /**
  * One round of the game: office objects are scattered over the floor, and one of them, which
@@ -47,7 +47,7 @@ export class EscapeRound {
     private readonly player: PlayerController,
     private readonly hud: Hud,
     private readonly minimap: Minimap,
-    private readonly taps: CreatureTaps,
+    private readonly sounds: CreatureSounds,
     /** Called once, when the player escapes, with the time taken in seconds. */
     private readonly onEscape: (seconds: number) => void,
     /** Called once, when the creature catches the player, with the time taken in seconds. */
@@ -81,7 +81,7 @@ export class EscapeRound {
     this.placeProps(level, built);
     this.keyProp = this.props[Math.floor(this.random() * this.props.length)];
     this.creature.start(level, random, this.player.position);
-    this.taps.reset(this.creature.metresWalked);
+    this.sounds.reset(this.creature.metresWalked);
   }
 
   /** Advance by dt seconds. */
@@ -91,13 +91,16 @@ export class EscapeRound {
     if (active) {
       this.elapsedSeconds += dt;
       const player = this.player.position;
-      this.creature.update(dt, player);
+      const spotted = this.creature.update(dt, player);
       const creature = this.creature.location;
-      this.taps.update(
+      const distance = Math.hypot(player.x - creature.x, player.z - creature.z);
+      if (spotted) this.sounds.groan(distance);
+      this.sounds.update(
         dt,
-        Math.hypot(player.x - creature.x, player.z - creature.z),
+        distance,
         this.creature.hasClearViewTo(player),
         this.creature.metresWalked,
+        this.creature.isHunting,
       );
     }
     this.minimap.update(this.creature.location);

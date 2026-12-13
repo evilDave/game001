@@ -1,48 +1,27 @@
-import type { PropPart } from './theme';
-
-/** Colour of the creature's body: almost black. */
-const BODY = '#0b0a08';
-/** Colour of its eyes and smile: a dim, pale off-white. */
-const FACE = '#d9d4bc';
-
-/** One leg, hanging from the hip at x metres from the middle. */
-function leg(x: number): PropPart {
-  return {
-    shape: 'cylinder',
-    diameterTopMetres: 0.07,
-    diameterBottomMetres: 0.05,
-    heightMetres: 1.15,
-    positionMetres: [x, 0.575, 0],
-    color: BODY,
-  };
-}
-
-/** One arm, hanging from the shoulder down to the knee, at x metres from the middle. */
-function arm(x: number): PropPart {
-  return {
-    shape: 'cylinder',
-    diameterTopMetres: 0.05,
-    diameterBottomMetres: 0.035,
-    heightMetres: 1.35,
-    positionMetres: [x, 1.25, 0],
-    color: BODY,
-  };
-}
-
 /**
- * The creature: a very tall, stick-thin, almost black figure with small pale eyes and a
- * too-wide pale smile. It roams the maze, and while it can see the player it follows them.
- * Touching the player loses the round.
+ * The creature: about 4.5 m long from foot to head, folded under the ceiling with its back
+ * nearly flat and its head hanging down in front at about the player's eye level. Stick-thin
+ * and wiry: bent knees and elbows, long thin fingers, ribs showing. No eyes; a pale,
+ * disappointed frown. It roams the maze; when it sees the player it chases them at double
+ * speed, and after losing sight of them follows the trail they walked for a while. Touching the
+ * player loses the round.
  */
 export const CREATURE_CONFIG = {
-  /** Walking speed, as a share of the player's walking speed, 0 to 1. Roaming and following. */
+  /** Walking speed while roaming, as a share of the player's walking speed, 0 to 1. */
   speedShareOfPlayer: 0.2,
+  /** Speed while chasing or following the player's trail, as a multiple of the roaming speed. */
+  huntSpeedMultiplier: 2,
   /** Furthest away it can see the player, metres. Only walls block its view; it sees all round. */
   sightRangeMetres: 20,
   /** Step between the points checked along its line of sight, metres. */
   sightStepMetres: 0.1,
-  /** How close it has to get to catch the player, metres (centre to centre). */
-  catchDistanceMetres: 0.6,
+  /** How long it follows the player's trail after losing sight of them, seconds. */
+  trackSeconds: 20,
+  /**
+   * How close it has to get to catch the player, metres (from the middle of it, on the floor,
+   * to the player). Its head hangs about 0.6 m in front of its middle.
+   */
+  catchDistanceMetres: 1.1,
   /** Closest it may start a round to the player, metres in a straight line. */
   minStartDistanceMetres: 30,
   /** Tries to find a starting cell that far away; after that, the farthest one tried is used. */
@@ -50,75 +29,97 @@ export const CREATURE_CONFIG = {
   /** Fastest it turns to face where it walks, degrees per second. */
   turnSpeedDegrees: 270,
   /** Sides used to draw its round parts. */
-  cylinderSegments: 10,
+  cylinderSegments: 8,
+  /** Its almost black colour. */
+  bodyColor: '#0b0a08',
   /**
-   * Its body, head and eyes, from simple parts; about 2.4 m tall. Positions are of each part's
-   * centre, relative to the point on the floor under the middle of it; it faces +z.
+   * Its shape. Angles are degrees from straight down (for hanging parts) or straight up (for the
+   * body), positive leaning forward. Thicknesses are diameters.
    */
-  parts: [
-    // Body, narrowing to the hips
-    {
-      shape: 'cylinder',
-      diameterTopMetres: 0.24,
-      diameterBottomMetres: 0.12,
-      heightMetres: 0.8,
-      positionMetres: [0, 1.55, 0],
-      color: BODY,
+  body: {
+    legs: {
+      /** Distance between the hips, metres. */
+      hipSpacingMetres: 0.12,
+      thighLengthMetres: 1.05,
+      shinLengthMetres: 1.05,
+      /** Thickness at the hip, at the knee and at the foot, metres. */
+      hipThicknessMetres: 0.04,
+      kneeThicknessMetres: 0.026,
+      footThicknessMetres: 0.02,
+      /** How far the knees are bent, degrees (the thigh leans forward by half of this). */
+      kneeBendDegrees: 34,
+      /** Size of the knobbly knee joint, metres. */
+      kneeKnobMetres: 0.045,
     },
-    // Neck and small head
-    {
-      shape: 'cylinder',
-      diameterTopMetres: 0.05,
-      diameterBottomMetres: 0.06,
-      heightMetres: 0.16,
-      positionMetres: [0, 2.03, 0],
-      color: BODY,
+    torso: {
+      lengthMetres: 1.4,
+      /** Thickness at the hips and at the shoulders, metres. */
+      hipThicknessMetres: 0.07,
+      shoulderThicknessMetres: 0.15,
+      /** How far it leans forward from upright, degrees: near 90 is a flat back. */
+      leanDegrees: 72,
     },
-    { shape: 'box', sizeMetres: [0.17, 0.26, 0.16], positionMetres: [0, 2.24, 0], color: BODY },
-    // Eyes, on the flat front of the head
-    {
-      shape: 'box',
-      sizeMetres: [0.03, 0.02, 0.01],
-      positionMetres: [-0.04, 2.29, 0.083],
-      color: FACE,
+    ribs: {
+      count: 6,
+      /** Where the ribs start and end along the body, as shares of its length from the hips. */
+      fromShare: 0.4,
+      toShare: 0.9,
+      /** Thickness of each rib, metres. */
+      thicknessMetres: 0.012,
+      /** How much wider than the body the ribs stand out, as a share. */
+      standOutShare: 0.25,
     },
-    {
-      shape: 'box',
-      sizeMetres: [0.03, 0.02, 0.01],
-      positionMetres: [0.04, 2.29, 0.083],
-      color: FACE,
+    arms: {
+      /** Distance between the shoulders, metres. */
+      shoulderSpacingMetres: 0.18,
+      upperLengthMetres: 0.9,
+      foreLengthMetres: 0.85,
+      /** Thickness at the shoulder, elbow and wrist, metres. */
+      shoulderThicknessMetres: 0.032,
+      elbowThicknessMetres: 0.022,
+      wristThicknessMetres: 0.016,
+      /** How far the upper arms hang forward of straight down, degrees. */
+      hangDegrees: -8,
+      /** How far the elbows bend forward, degrees. */
+      elbowBendDegrees: 28,
+      /** Size of the knobbly elbow joint, metres. */
+      elbowKnobMetres: 0.035,
     },
-  ] satisfies PropPart[] as PropPart[],
+    fingers: {
+      count: 3,
+      lengthMetres: 0.38,
+      thicknessMetres: 0.01,
+      /** How far apart the fingers fan out, degrees between neighbours. */
+      spreadDegrees: 14,
+      /** How far they curl forward, degrees. */
+      curlDegrees: 18,
+    },
+    neck: {
+      lengthMetres: 0.75,
+      thicknessMetres: 0.04,
+      /** How far it hangs forward of straight down from the shoulders, degrees. */
+      hangDegrees: 28,
+    },
+    /** The head: width, height and depth, metres. It hangs from the neck, facing forward. */
+    headSizeMetres: [0.15, 0.26, 0.15] as [number, number, number],
+  },
   /**
-   * Its legs and arms, which swing from the top of each part (hip or shoulder) as it walks.
-   * side: -1 is its left (-x), 1 its right.
+   * Its frown: a thin pale curve across the face, high in the middle and drooping at the ends.
    */
-  limbs: [
-    { kind: 'leg', side: -1, part: leg(-0.08) },
-    { kind: 'leg', side: 1, part: leg(0.08) },
-    { kind: 'arm', side: -1, part: arm(-0.16) },
-    { kind: 'arm', side: 1, part: arm(0.16) },
-  ] as { kind: 'leg' | 'arm'; side: -1 | 1; part: PropPart }[],
-  /**
-   * Its smile: a thin pale curve across the front of the head, low in the middle and rising at
-   * the ends towards the eyes.
-   */
-  smile: {
-    /** From one end to the other, metres (the head is 0.17 m wide). */
-    widthMetres: 0.16,
-    /** Height of the middle of the curve above the floor, metres. */
-    bottomHeightMetres: 2.15,
-    /** How much higher the ends are than the middle, metres. */
-    riseMetres: 0.11,
-    /** Shape of the curve: the ends rise by (distance from the middle) to this power; 2 is a U. */
-    curvePower: 2.4,
+  frown: {
+    /** From one end to the other, metres (the head is 0.15 m wide). */
+    widthMetres: 0.12,
+    /** Height of the middle of the curve below the centre of the head, metres. */
+    belowCentreMetres: 0.05,
+    /** How much lower the ends are than the middle, metres. */
+    droopMetres: 0.05,
+    /** Shape of the curve: the ends droop by (distance from the middle) to this power. */
+    curvePower: 2,
     /** Thickness of the line, metres. */
-    thicknessMetres: 0.012,
-    /** How far in front of the head's centre it sits, metres (the face is 0.08 m in front). */
-    forwardMetres: 0.082,
+    thicknessMetres: 0.011,
     /** Straight pieces the curve is drawn with. */
     segments: 24,
-    color: FACE,
+    color: '#d9d4bc',
   },
   /**
    * Its jerky walk: each step snaps quickly into the next pose, then holds still until the next
@@ -127,23 +128,24 @@ export const CREATURE_CONFIG = {
    */
   walk: {
     /** Distance walked each step, metres. Each step also makes a tapping footstep. */
-    stepLengthMetres: 0.9,
-    /** How far each leg swings forward or back from straight down, degrees. */
-    legSwingDegrees: 24,
-    /** How far each arm swings forward or back from straight down, degrees. */
-    armSwingDegrees: 16,
+    stepLengthMetres: 1.1,
+    /** How far each leg swings forward or back from its resting angle, degrees. */
+    legSwingDegrees: 20,
+    /** How far each arm swings forward or back from its resting angle, degrees. */
+    armSwingDegrees: 14,
     /** Share of each step spent snapping into the new pose, 0 to 1; it holds still for the rest. */
     snapShare: 0.18,
   },
   /**
-   * The tapping it makes: a dry tap with every step, and now and then a burst of fingertip
-   * clicks. Generated in code. Heard only within range, louder the closer it is, and muffled
-   * while walls stand between it and the player.
+   * Its sounds, generated in code. Tapping (a dry tap with every step, and now and then a burst
+   * of fingertip clicks) plays only while it is chasing or following the player's trail: louder
+   * the closer it is, and muffled while walls stand between them. A long, distorted, low groan
+   * plays the moment it spots the player.
    */
   sound: {
     /** Furthest away it can be heard, metres in a straight line (walls do not count). */
     hearingRangeMetres: 50,
-    /** Loudness right next to the player, 0 to 1. */
+    /** Loudness of the tapping right next to the player, 0 to 1. */
     volume: 0.6,
     /**
      * How loudness falls with distance: share of the range left, raised to this power. 1 falls
@@ -158,8 +160,10 @@ export const CREATURE_CONFIG = {
     muffledShare: 0.6,
     /** How quickly loudness and muffling follow changes, seconds (time constant). */
     smoothingSeconds: 0.12,
-    /** Each tap is a short burst of noise through a band-pass filter, dying away fast. */
-    /** A tap with every step (see walk.stepLengthMetres). */
+    /**
+     * A tap with every step (see walk.stepLengthMetres): a short burst of noise through a
+     * band-pass filter, dying away fast.
+     */
     footstep: {
       /** Loudness, 0 to 1. */
       gain: 1,
@@ -192,6 +196,41 @@ export const CREATURE_CONFIG = {
     },
     /** Length of the stored noise the taps are cut from, seconds. */
     noiseSeconds: 0.5,
+    /**
+     * The groan when it spots the player: a few slightly out-of-tune low voices sliding down in
+     * pitch, shaped into a dull "uhh" by vowel filters, then distorted.
+     */
+    groan: {
+      /** Loudness right next to the player, 0 to 1 (it falls with distance like the tapping). */
+      volume: 0.7,
+      /** Length, seconds. */
+      durationSeconds: 3.4,
+      /** Time to swell up, and to fade away at the end, seconds. */
+      attackSeconds: 0.35,
+      releaseSeconds: 1.4,
+      /** Pitch at the start and at the end, Hz. */
+      startHz: 92,
+      endHz: 52,
+      /** Detuning of each voice from the pitch, cents (100 cents is a semitone). */
+      voiceDetuneCents: [-14, 0, 11],
+      /** A slow, uneven wobble in pitch. */
+      vibrato: { rateHz: 4.3, depthHz: 2.5 },
+      /** Vowel filters (band-pass) that make it sound like a voice. */
+      formants: [
+        { hz: 180, q: 1, gain: 0.8 },
+        { hz: 520, q: 5, gain: 1 },
+        { hz: 920, q: 7, gain: 0.55 },
+        { hz: 2400, q: 9, gain: 0.2 },
+      ],
+      /** Breathy noise mixed in, 0 to 1. */
+      breathGain: 0.25,
+      /** Strength of the distortion: higher is harsher. */
+      distortion: 60,
+      /** Softens the distortion's harshness, Hz (a low-pass filter's cutoff). */
+      toneCutoffHz: 2600,
+      /** Shortest time between groans, seconds, so a flickering line of sight does not repeat it. */
+      cooldownSeconds: 10,
+    },
   },
   /** Its marker on the mini map, shown only where the player has walked. */
   map: {
