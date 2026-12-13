@@ -74,18 +74,31 @@ function formatTime(seconds: number): string {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
 }
 
-let escaped = false;
+let roundOver = false;
 const hud = new Hud(() => round.interact());
 const minimap = new Minimap(player);
-const round = new EscapeRound(scene, DEFAULT_THEME, camera, player, hud, minimap, (seconds) => {
-  escaped = true;
-  // Walking through the light takes the player back to where they started.
-  player.reset(spawnOf(level));
-  endText.textContent = GAME_CONFIG.text.escaped.replace('{time}', formatTime(seconds));
+/** Show the end screen with `text`, and leave play. */
+function endRound(text: string) {
+  roundOver = true;
+  endText.textContent = text;
   endScreen.hidden = false;
   document.exitPointerLock();
   leaveTouchPlay();
-});
+}
+const round = new EscapeRound(
+  scene,
+  DEFAULT_THEME,
+  camera,
+  player,
+  hud,
+  minimap,
+  (seconds) => {
+    // Walking through the light takes the player back to where they started.
+    player.reset(spawnOf(level));
+    endRound(GAME_CONFIG.text.escaped.replace('{time}', formatTime(seconds)));
+  },
+  () => endRound(GAME_CONFIG.text.caught),
+);
 
 let level: Level;
 let built: BuiltLevel | undefined;
@@ -105,7 +118,7 @@ newRound();
 /** Show the start screen and play the hum to match whether the player is in the game. */
 function refresh() {
   const active = player.isActive;
-  overlay.hidden = active || escaped;
+  overlay.hidden = active || roundOver;
   if (active) hum.start();
   else hum.pause();
 }
@@ -143,7 +156,7 @@ function enterGame() {
 }
 overlay.addEventListener('click', enterGame);
 playAgain.addEventListener('click', () => {
-  escaped = false;
+  roundOver = false;
   endScreen.hidden = true;
   newRound();
   enterGame();

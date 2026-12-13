@@ -14,15 +14,19 @@ import type { LevelTheme } from './config/theme';
 import type { Hud } from './hud';
 import { ExitDoor } from './exitDoor';
 import type { Minimap } from './minimap';
+import { Creature } from './creature';
+import { CREATURE_CONFIG } from './config/creature';
 
 /**
  * One round of the game: office objects are scattered over the floor, and one of them, which
  * looks like the rest, is secretly the key. Looking closer at it takes the key, and a crack of
- * light appears on a random wall. Walking into the light escapes. The clock runs only while the
+ * light appears on a random wall. Walking into the light escapes; being caught by the creature
+ * that roams the maze loses. The clock runs only while the
  * player is in the game. Each round is played on a freshly generated level.
  */
 export class EscapeRound {
   private readonly factory: PropFactory;
+  private readonly creature: Creature;
   private random: Random = Math.random;
   private level: Level | undefined;
   private built: BuiltLevel | undefined;
@@ -44,8 +48,11 @@ export class EscapeRound {
     private readonly minimap: Minimap,
     /** Called once, when the player escapes, with the time taken in seconds. */
     private readonly onEscape: (seconds: number) => void,
+    /** Called once, when the creature catches the player, with the time taken in seconds. */
+    private readonly onCaught: (seconds: number) => void,
   ) {
     this.factory = new PropFactory(scene, theme.props);
+    this.creature = new Creature(scene);
 
     window.addEventListener('keydown', (e) => {
       if (CONTROLS_CONFIG.interact.includes(e.code) && !e.repeat) this.interact();
@@ -71,14 +78,18 @@ export class EscapeRound {
     this.random = random;
     this.placeProps(level, built);
     this.keyProp = this.props[Math.floor(this.random() * this.props.length)];
+    this.creature.start(level, random, this.player.position);
   }
 
   /** Advance by dt seconds. */
   update(dt: number) {
     if (this.finished) return;
-    this.minimap.update();
     const active = this.player.isActive;
-    if (active) this.elapsedSeconds += dt;
+    if (active) {
+      this.elapsedSeconds += dt;
+      this.creature.update(dt, this.player.position);
+    }
+    this.minimap.update(this.creature.location);
     this.hud.update(dt);
     this.hud.showPrompt(active && this.aimedProp() !== undefined);
 
@@ -88,12 +99,27 @@ export class EscapeRound {
       const dx = x - this.door.floorPosition.x;
       const dz = z - this.door.floorPosition.z;
       if (Math.hypot(dx, dz) < GAME_CONFIG.exitReachMetres) {
-        this.finished = true;
-        this.hud.reset();
-        this.minimap.setLargeOpen(false);
+        this.end();
         this.onEscape(this.elapsedSeconds);
+        return;
       }
     }
+
+    const { x, z } = this.player.position;
+    const creature = this.creature.location;
+    if (
+      active &&
+      Math.hypot(x - creature.x, z - creature.z) < CREATURE_CONFIG.catchDistanceMetres
+    ) {
+      this.end();
+      this.onCaught(this.elapsedSeconds);
+    }
+  }
+
+  private end() {
+    this.finished = true;
+    this.hud.reset();
+    this.minimap.setLargeOpen(false);
   }
 
   /** Look closer at the object in the middle of the view (E, or the touch button). */

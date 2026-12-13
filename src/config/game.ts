@@ -37,6 +37,8 @@ export const GAME_CONFIG = {
     pauseButton: '❚❚',
     /** The escape screen; {time} becomes the time taken, as minutes:seconds. */
     escaped: 'Well done, you escaped in {time}.',
+    /** The end screen when the creature catches the player. */
+    caught: 'It caught you.',
     playAgain: 'Play again',
   },
 };

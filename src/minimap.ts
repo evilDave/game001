@@ -1,5 +1,6 @@
 import { MINIMAP_CONFIG } from './config/minimap';
 import { CONTROLS_CONFIG } from './config/controls';
+import { CREATURE_CONFIG } from './config/creature';
 import { isFloor, type Level } from './level/level';
 import type { PlayerController } from './player';
 
@@ -24,7 +25,7 @@ const BORDER_CELLS = 1;
  * turned and centred on the player, so the way they face is always up. A small round map sits in
  * the top-left corner; a large one opens over the view with M (or by tapping the small map when
  * playing by touch). Office objects already looked at are marked, and so is the exit once the
- * player has the key.
+ * player has the key. The creature shows as a dot, but only while it stands on a walked cell.
  */
 export class Minimap {
   private readonly corner = element<HTMLCanvasElement>('minimap');
@@ -80,20 +81,32 @@ export class Minimap {
     this.large.hidden = !open;
   }
 
-  /** Record where the player stands and redraw the maps. */
-  update() {
+  /** Record where the player stands and redraw the maps, with the creature at `creature`. */
+  update(creature: { x: number; z: number }) {
     const level = this.level;
     if (!level) return;
     const { x, z } = this.player.position;
     const col = Math.floor(x / level.cellSize);
     const row = level.rows - 1 - Math.floor(z / level.cellSize);
     this.markWalked(level, col, row);
+    const creatureCol = Math.floor(creature.x / level.cellSize);
+    const creatureRow = level.rows - 1 - Math.floor(creature.z / level.cellSize);
+    const creatureShown =
+      isFloor(level, creatureCol, creatureRow) &&
+      this.walked[creatureRow * level.cols + creatureCol] === 1;
+    const shownCreature = creatureShown ? creature : undefined;
 
     const { corner, large } = MINIMAP_CONFIG;
-    this.draw(this.corner, this.cornerCtx, corner.diameterPx, corner.viewRadiusMetres);
+    this.draw(
+      this.corner,
+      this.cornerCtx,
+      corner.diameterPx,
+      corner.viewRadiusMetres,
+      shownCreature,
+    );
     if (this.largeOpen) {
       const diameter = Math.min(window.innerWidth, window.innerHeight) * large.screenShare;
-      this.draw(this.large, this.largeCtx, diameter, large.viewRadiusMetres);
+      this.draw(this.large, this.largeCtx, diameter, large.viewRadiusMetres, shownCreature);
     }
   }
 
@@ -133,6 +146,7 @@ export class Minimap {
     ctx: CanvasRenderingContext2D,
     diameterCss: number,
     viewRadiusMetres: number,
+    creature: { x: number; z: number } | undefined,
   ) {
     const level = this.level;
     if (!level) return;
@@ -198,6 +212,11 @@ export class Minimap {
       ctx.fillStyle = cfg.colors.exit;
       dot(toMap(this.exit.x, this.exit.z), cfg.exitDiameterPx);
       ctx.restore();
+    }
+
+    if (creature) {
+      ctx.fillStyle = CREATURE_CONFIG.map.color;
+      dot(toMap(creature.x, creature.z), CREATURE_CONFIG.map.diameterPx);
     }
 
     // The player: an arrow in the middle, pointing up.

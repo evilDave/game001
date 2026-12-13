@@ -7,7 +7,7 @@ import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder'
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
-import type { PropKind, PropsTheme } from './config/theme';
+import type { PropKind, PropPart, PropsTheme } from './config/theme';
 import type { BakedLighting } from './level/lighting';
 import { color3 } from './color';
 
@@ -19,6 +19,26 @@ export interface Prop {
   /** Where it stands on the floor, metres. */
   x: number;
   z: number;
+}
+
+/** One simple shape, centred on the origin (move it to part.positionMetres yourself). */
+export function createPart(scene: Scene, part: PropPart, cylinderSegments: number): Mesh {
+  return part.shape === 'box'
+    ? CreateBox(
+        'part',
+        { width: part.sizeMetres[0], height: part.sizeMetres[1], depth: part.sizeMetres[2] },
+        scene,
+      )
+    : CreateCylinder(
+        'part',
+        {
+          diameterTop: part.diameterTopMetres,
+          diameterBottom: part.diameterBottomMetres,
+          height: part.heightMetres,
+          tessellation: cylinderSegments,
+        },
+        scene,
+      );
 }
 
 /**
@@ -45,27 +65,7 @@ export class PropFactory {
     root.position.set(x, 0, z);
     root.rotation.y = yaw;
     const parts = kind.parts.map((part) => {
-      const mesh =
-        part.shape === 'box'
-          ? CreateBox(
-              'prop-part',
-              {
-                width: part.sizeMetres[0],
-                height: part.sizeMetres[1],
-                depth: part.sizeMetres[2],
-              },
-              this.scene,
-            )
-          : CreateCylinder(
-              'prop-part',
-              {
-                diameterTop: part.diameterTopMetres,
-                diameterBottom: part.diameterBottomMetres,
-                height: part.heightMetres,
-                tessellation: this.theme.cylinderSegments,
-              },
-              this.scene,
-            );
+      const mesh = createPart(this.scene, part, this.theme.cylinderSegments);
       mesh.parent = root;
       mesh.position.set(...part.positionMetres);
       this.bakeColors(mesh, color3(part.color), lighting);
