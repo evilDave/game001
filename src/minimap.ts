@@ -153,10 +153,12 @@ export class Minimap {
     const cfg = MINIMAP_CONFIG;
     const dpr = window.devicePixelRatio || 1;
     const size = Math.round(diameterCss * dpr);
-    if (canvas.width !== size) {
+    // Check both sides: a new canvas is 300 by 150, so the width alone can already match.
+    if (canvas.width !== size || canvas.height !== size) {
       canvas.width = canvas.height = size;
-      canvas.style.width = canvas.style.height = `${diameterCss}px`;
     }
+    const cssSize = `${diameterCss}px`;
+    if (canvas.style.width !== cssSize) canvas.style.width = canvas.style.height = cssSize;
     const radius = size / 2;
     const border = cfg.borderWidthPx * dpr;
     const pixelsPerMetre = (radius - border) / viewRadiusMetres;
