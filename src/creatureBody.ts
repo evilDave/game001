@@ -7,7 +7,6 @@ import { Tools } from '@babylonjs/core/Misc/tools';
 import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
-import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { CreateTube } from '@babylonjs/core/Meshes/Builders/tubeBuilder';
 import { CREATURE_CONFIG } from './config/creature';
 import { color3 } from './color';
@@ -38,7 +37,7 @@ export class CreatureBody {
 
   constructor(private readonly scene: Scene) {
     const cfg = CREATURE_CONFIG;
-    const { legs, torso, ribs, arms, fingers, neck, headSizeMetres } = cfg.body;
+    const { legs, torso, ribs, arms, fingers, neck, head } = cfg.body;
 
     this.bodyMaterial = this.flatMaterial('creature', cfg.bodyColor);
     const faceMaterial = this.flatMaterial('creature-face', cfg.frown.color);
@@ -126,15 +125,21 @@ export class CreatureBody {
     this.limb(neckNode, neck.lengthMetres, neck.thicknessMetres, neck.thicknessMetres);
     const headNode = this.joint(neckNode, 0, -neck.lengthMetres, 0);
     headNode.rotation.x = neckHang;
-    const [headWidth, headHeight, headDepth] = headSizeMetres;
-    const head = CreateBox(
+    // A thin disc: a very short cylinder, turned to face forward.
+    const headRadius = head.diameterMetres / 2;
+    const headMesh = CreateCylinder(
       'creature-head',
-      { width: headWidth, height: headHeight, depth: headDepth },
+      {
+        height: head.thicknessMetres,
+        diameter: head.diameterMetres,
+        tessellation: head.edgeSegments,
+      },
       scene,
     );
-    this.attach(head, headNode, 0, -headHeight / 2, 0);
-    const frown = this.createFrown(headDepth / 2);
-    this.attach(frown, headNode, 0, -headHeight / 2, 0, faceMaterial);
+    this.attach(headMesh, headNode, 0, -headRadius, 0);
+    headMesh.rotation.x = Math.PI / 2;
+    const frown = this.createFrown(head.thicknessMetres / 2);
+    this.attach(frown, headNode, 0, -headRadius, 0, faceMaterial);
 
     // Centre it between the hips and the head, so it turns about its middle.
     const headZ = shoulderZ + neck.lengthMetres * Math.sin(neckHang);

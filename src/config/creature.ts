@@ -1,7 +1,7 @@
 /**
  * The creature: about 4.5 m long from foot to head, folded under the ceiling with its back
  * nearly flat and its head hanging down in front at about the player's eye level. Stick-thin
- * and wiry: bent knees and elbows, long thin fingers, ribs showing. No eyes; a pale,
+ * and wiry: bent knees and elbows, long thin fingers, ribs showing. No eyes; a dark red,
  * disappointed frown. It roams the maze; when it sees the player it chases them at double
  * speed, and after losing sight of them follows the trail they walked for a while. Touching the
  * player loses the round.
@@ -100,14 +100,20 @@ export const CREATURE_CONFIG = {
       /** How far it hangs forward of straight down from the shoulders, degrees. */
       hangDegrees: 28,
     },
-    /** The head: width, height and depth, metres. It hangs from the neck, facing forward. */
-    headSizeMetres: [0.15, 0.26, 0.15] as [number, number, number],
+    /** The head: a thin round disc, like a sheet of paper, hanging from the neck facing forward. */
+    head: {
+      diameterMetres: 0.26,
+      /** Front to back, metres. */
+      thicknessMetres: 0.006,
+      /** Sides used to draw its round edge. */
+      edgeSegments: 32,
+    },
   },
   /**
-   * Its frown: a thin pale curve across the face, high in the middle and drooping at the ends.
+   * Its frown: a thin dark red curve across the face, high in the middle and drooping at the ends.
    */
   frown: {
-    /** From one end to the other, metres (the head is 0.15 m wide). */
+    /** From one end to the other, metres (the head is 0.26 m across). */
     widthMetres: 0.12,
     /** Height of the middle of the curve below the centre of the head, metres. */
     belowCentreMetres: 0.05,
@@ -119,7 +125,8 @@ export const CREATURE_CONFIG = {
     thicknessMetres: 0.011,
     /** Straight pieces the curve is drawn with. */
     segments: 24,
-    color: '#d9d4bc',
+    /** Dark blood red. */
+    color: '#5c0b0b',
   },
   /**
    * Its jerky walk: each step snaps quickly into the next pose, then holds still until the next
