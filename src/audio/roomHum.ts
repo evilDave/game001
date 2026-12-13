@@ -12,6 +12,11 @@ export class RoomHum {
 
   constructor(private readonly theme: HumTheme) {}
 
+  /** The audio context, once start() has made it; other sounds can play through it. */
+  get audioContext(): AudioContext | null {
+    return this.context;
+  }
+
   /** Start the hum, or resume it if paused. */
   start() {
     if (this.context) {

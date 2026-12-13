@@ -16,6 +16,7 @@ import { ExitDoor } from './exitDoor';
 import type { Minimap } from './minimap';
 import { Creature } from './creature';
 import { CREATURE_CONFIG } from './config/creature';
+import type { CreatureTaps } from './audio/creatureTaps';
 
 /**
  * One round of the game: office objects are scattered over the floor, and one of them, which
@@ -46,6 +47,7 @@ export class EscapeRound {
     private readonly player: PlayerController,
     private readonly hud: Hud,
     private readonly minimap: Minimap,
+    private readonly taps: CreatureTaps,
     /** Called once, when the player escapes, with the time taken in seconds. */
     private readonly onEscape: (seconds: number) => void,
     /** Called once, when the creature catches the player, with the time taken in seconds. */
@@ -79,6 +81,7 @@ export class EscapeRound {
     this.placeProps(level, built);
     this.keyProp = this.props[Math.floor(this.random() * this.props.length)];
     this.creature.start(level, random, this.player.position);
+    this.taps.reset(this.creature.metresWalked);
   }
 
   /** Advance by dt seconds. */
@@ -87,7 +90,15 @@ export class EscapeRound {
     const active = this.player.isActive;
     if (active) {
       this.elapsedSeconds += dt;
-      this.creature.update(dt, this.player.position);
+      const player = this.player.position;
+      this.creature.update(dt, player);
+      const creature = this.creature.location;
+      this.taps.update(
+        dt,
+        Math.hypot(player.x - creature.x, player.z - creature.z),
+        this.creature.hasClearViewTo(player),
+        this.creature.metresWalked,
+      );
     }
     this.minimap.update(this.creature.location);
     this.hud.update(dt);

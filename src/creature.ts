@@ -38,6 +38,8 @@ export class Creature {
   private random: Random = Math.random;
   private floorCells: GridPosition[] = [];
   private position: FloorPoint = { x: 0, z: 0 };
+  /** How far it has walked since it was made, metres (its footsteps follow this). */
+  private walkedMetres = 0;
   /** The way it faces, radians: 0 looks north (+z), positive turns east (+x). */
   private yaw = 0;
   /** Cell centres still to walk through, the next one first. */
@@ -73,6 +75,16 @@ export class Creature {
     mesh.isPickable = false;
     mesh.setEnabled(false);
     this.mesh = mesh;
+  }
+
+  /** How far it has walked since it was made, metres. */
+  get metresWalked(): number {
+    return this.walkedMetres;
+  }
+
+  /** True if nothing but floor lies on the straight line between it and `point`, at any range. */
+  hasClearViewTo(point: FloorPoint): boolean {
+    return this.level ? this.clearLine(this.level, point) : false;
   }
 
   /** Where it stands now. */
@@ -143,7 +155,8 @@ export class Creature {
    * head straight for them.
    */
   private walk(dt: number, player: FloorPoint | undefined) {
-    let distanceLeft = PLAYER_CONFIG.walkSpeed * CREATURE_CONFIG.speedShareOfPlayer * dt;
+    const stride = PLAYER_CONFIG.walkSpeed * CREATURE_CONFIG.speedShareOfPlayer * dt;
+    let distanceLeft = stride;
     let heading: number | undefined;
     while (distanceLeft > 0) {
       const target = this.path[0] ?? player;
@@ -155,6 +168,7 @@ export class Creature {
       if (distance > distanceLeft) {
         this.position.x += (dx / distance) * distanceLeft;
         this.position.z += (dz / distance) * distanceLeft;
+        distanceLeft = 0;
         break;
       }
       this.position = { x: target.x, z: target.z };
@@ -162,6 +176,7 @@ export class Creature {
       if (this.path.length === 0) break;
       this.path.shift();
     }
+    this.walkedMetres += stride - distanceLeft;
     if (heading !== undefined) this.turnTowards(heading, dt);
   }
 
@@ -174,11 +189,16 @@ export class Creature {
 
   /** True if the player is within sight range with only floor between them. */
   private canSee(level: Level, player: FloorPoint): boolean {
-    const { sightRangeMetres, sightStepMetres } = CREATURE_CONFIG;
-    const dx = player.x - this.position.x;
-    const dz = player.z - this.position.z;
+    const distance = Math.hypot(player.x - this.position.x, player.z - this.position.z);
+    return distance <= CREATURE_CONFIG.sightRangeMetres && this.clearLine(level, player);
+  }
+
+  /** True if nothing but floor lies on the straight line from here to `point`. */
+  private clearLine(level: Level, point: FloorPoint): boolean {
+    const { sightStepMetres } = CREATURE_CONFIG;
+    const dx = point.x - this.position.x;
+    const dz = point.z - this.position.z;
     const distance = Math.hypot(dx, dz);
-    if (distance > sightRangeMetres) return false;
     const steps = Math.ceil(distance / sightStepMetres);
     for (let i = 1; i < steps; i++) {
       const share = i / steps;

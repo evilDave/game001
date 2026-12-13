@@ -12,6 +12,7 @@ import { DEFAULT_THEME } from './config/theme';
 import { createRandom } from './random';
 import { PlayerController } from './player';
 import { RoomHum } from './audio/roomHum';
+import { CreatureTaps } from './audio/creatureTaps';
 import { CAMERA_CONFIG } from './config/camera';
 import { RENDERING_CONFIG } from './config/rendering';
 import { GAME_CONFIG } from './config/game';
@@ -67,6 +68,7 @@ camera.fov = Tools.ToRadians(CAMERA_CONFIG.fieldOfViewDegrees);
 
 const player = new PlayerController(scene, camera, canvas, { x: 0, z: 0, yaw: 0 });
 const hum = new RoomHum(DEFAULT_THEME.audio.hum);
+const taps = new CreatureTaps();
 
 /** Minutes and seconds, like 3:07. */
 function formatTime(seconds: number): string {
@@ -92,6 +94,7 @@ const round = new EscapeRound(
   player,
   hud,
   minimap,
+  taps,
   (seconds) => {
     // Walking through the light takes the player back to where they started.
     player.reset(spawnOf(level));
@@ -121,6 +124,8 @@ function refresh() {
   overlay.hidden = active || roundOver;
   if (active) hum.start();
   else hum.pause();
+  // The creature's tapping plays through the hum's audio, so it pauses with it.
+  if (hum.audioContext) taps.attach(hum.audioContext);
 }
 
 /** Stop playing by touch: from the pause button, switching apps, or escaping. */
