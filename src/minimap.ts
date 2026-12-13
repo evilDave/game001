@@ -1,7 +1,8 @@
 import { MINIMAP_CONFIG } from './config/minimap';
 import { CONTROLS_CONFIG } from './config/controls';
 import { CREATURE_CONFIG } from './config/creature';
-import { isFloor, type Level } from './level/level';
+import { cellCenter, isFloor, type Level } from './level/level';
+import { hasLineOfSight } from './level/sight';
 import type { PlayerController } from './player';
 
 function element<T extends HTMLElement>(id: string): T {
@@ -20,12 +21,13 @@ function context(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
 const BORDER_CELLS = 1;
 
 /**
- * The map of where the player has walked. Floor the player has stood on, and the walls next to
- * it, are painted once onto a stored image of the whole level; each frame that image is drawn
+ * The map of what the player has seen. Floor the player has had a clear line of sight to, from
+ * wherever they stood, in any direction and at any distance, and the walls next to it, are
+ * painted once onto a stored image of the whole level; each frame that image is drawn
  * turned and centred on the player, so the way they face is always up. A small round map sits in
  * the top-left corner; a large one opens over the view with M (or by tapping the small map when
  * playing by touch). Office objects already looked at are marked, and so is the exit once the
- * player has the key. The creature shows as a dot, but only while it stands on a walked cell.
+ * player has the key. The creature shows as a dot, but only while it stands on a cell already seen.
  */
 export class Minimap {
   private readonly corner = element<HTMLCanvasElement>('minimap');
@@ -36,8 +38,10 @@ export class Minimap {
   private readonly image = document.createElement('canvas');
   private readonly imageCtx = context(this.image);
   private level: Level | undefined;
-  /** walked[row * cols + col] is 1 once the player has stood in that cell. */
-  private walked = new Uint8Array(0);
+  /** seen[row * cols + col] is 1 once the player has seen that floor cell. */
+  private seen = new Uint8Array(0);
+  /** Where the player stood when the map last looked around, metres. */
+  private lookedFrom: { x: number; z: number } | undefined;
   private checkedObjects: { x: number; z: number }[] = [];
   private exit: { x: number; z: number } | undefined;
   private largeOpen = false;
@@ -56,7 +60,8 @@ export class Minimap {
   /** Forget the last round's map and start an empty one for `level`. */
   start(level: Level) {
     this.level = level;
-    this.walked = new Uint8Array(level.cols * level.rows);
+    this.seen = new Uint8Array(level.cols * level.rows);
+    this.lookedFrom = undefined;
     this.checkedObjects = [];
     this.exit = undefined;
     this.setLargeOpen(false);
@@ -85,15 +90,19 @@ export class Minimap {
   update(creature: { x: number; z: number }) {
     const level = this.level;
     if (!level) return;
-    const { x, z } = this.player.position;
-    const col = Math.floor(x / level.cellSize);
-    const row = level.rows - 1 - Math.floor(z / level.cellSize);
-    this.markWalked(level, col, row);
+    const player = this.player.position;
+    const moved = this.lookedFrom
+      ? Math.hypot(player.x - this.lookedFrom.x, player.z - this.lookedFrom.z)
+      : Infinity;
+    if (moved >= MINIMAP_CONFIG.reveal.everyMetres) {
+      this.lookedFrom = player;
+      this.lookAround(level, player);
+    }
     const creatureCol = Math.floor(creature.x / level.cellSize);
     const creatureRow = level.rows - 1 - Math.floor(creature.z / level.cellSize);
     const creatureShown =
       isFloor(level, creatureCol, creatureRow) &&
-      this.walked[creatureRow * level.cols + creatureCol] === 1;
+      this.seen[creatureRow * level.cols + creatureCol] === 1;
     const shownCreature = creatureShown ? creature : undefined;
 
     const { corner, large } = MINIMAP_CONFIG;
@@ -114,12 +123,60 @@ export class Minimap {
     if (this.level && this.player.isActive) this.setLargeOpen(!this.largeOpen);
   }
 
-  /** Paint a newly walked cell, and the walls around it, onto the stored image. */
-  private markWalked(level: Level, col: number, row: number) {
-    if (!isFloor(level, col, row)) return;
-    const index = row * level.cols + col;
-    if (this.walked[index]) return;
-    this.walked[index] = 1;
+  /**
+   * Mark every floor cell the player can see from `from`. Spreads out from the player's cell:
+   * cells already seen are passed through freely; a new cell is marked if any of a few points in
+   * it can be seen, and only then spreads further (whatever can be seen is reached through other
+   * cells that can be seen).
+   */
+  private lookAround(level: Level, from: { x: number; z: number }) {
+    const { cols } = level;
+    const startCol = Math.floor(from.x / level.cellSize);
+    const startRow = level.rows - 1 - Math.floor(from.z / level.cellSize);
+    if (!isFloor(level, startCol, startRow)) return;
+    const inset = (MINIMAP_CONFIG.reveal.samplePointShare * level.cellSize) / 2;
+    const offsets = [
+      [0, 0],
+      [-inset, -inset],
+      [inset, -inset],
+      [-inset, inset],
+      [inset, inset],
+    ];
+
+    const visited = new Uint8Array(this.seen.length);
+    const queue = [startRow * cols + startCol];
+    visited[queue[0]] = 1;
+    for (let head = 0; head < queue.length; head++) {
+      const index = queue[head];
+      const col = index % cols;
+      const row = Math.floor(index / cols);
+      if (!this.seen[index]) {
+        const centre = cellCenter(level, { col, row });
+        const visible = offsets.some(([dx, dz]) =>
+          hasLineOfSight(level, from, { x: centre.x + dx, z: centre.z + dz }),
+        );
+        if (!visible) continue;
+        this.markSeen(level, col, row);
+      }
+      for (const [dc, dr] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ]) {
+        const c = col + dc;
+        const r = row + dr;
+        const next = r * cols + c;
+        if (!isFloor(level, c, r) || visited[next]) continue;
+        visited[next] = 1;
+        queue.push(next);
+      }
+    }
+  }
+
+  /** Paint a newly seen floor cell, and the walls around it, onto the stored image. */
+  private markSeen(level: Level, col: number, row: number) {
+    this.seen[row * level.cols + col] = 1;
 
     const { colors } = MINIMAP_CONFIG;
     this.paintCell(col, row, colors.floor);

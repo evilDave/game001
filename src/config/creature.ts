@@ -276,7 +276,7 @@ export const CREATURE_CONFIG = {
       cooldownSeconds: 10,
     },
   },
-  /** Its marker on the mini map, shown only where the player has walked. */
+  /** Its marker on the mini map, shown only on cells the player has already seen. */
   map: {
     color: '#d0302a',
     /** Diameter of the marker, CSS pixels. */

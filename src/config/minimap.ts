@@ -1,5 +1,5 @@
 /**
- * The map of where the player has walked: a small round map in the top-left corner, always on
+ * The map of what the player has seen (any floor with a clear line of sight, at any distance): a small round map in the top-left corner, always on
  * during play, and a large map that opens over the view (M, or tapping the small map by touch).
  * Both turn with the player, so the way they face is always up. Colours are CSS colours.
  */
@@ -20,6 +20,16 @@ export const MINIMAP_CONFIG = {
     /** Distance from the player to the map's edge, metres. */
     viewRadiusMetres: 45,
   },
+  /** How the map works out what the player has seen. */
+  reveal: {
+    /** Look around again each time the player has moved this far, metres. */
+    everyMetres: 0.5,
+    /**
+     * A cell counts as seen if its centre or any of four points around it can be seen. The
+     * points are at the corners of a square this share of the cell's size, 0 to 1.
+     */
+    samplePointShare: 0.8,
+  },
   /** Resolution of the stored map image, pixels per grid cell (a whole number). */
   imagePixelsPerCell: 16,
   colors: {
@@ -27,9 +37,9 @@ export const MINIMAP_CONFIG = {
     background: 'rgba(10, 10, 6, 0.55)',
     /** The ring around the map's edge. */
     border: 'rgba(232, 226, 200, 0.7)',
-    /** Floor the player has walked on. */
+    /** Floor the player has seen. */
     floor: 'rgba(214, 196, 130, 0.75)',
-    /** Walls next to floor the player has walked on. */
+    /** Walls next to floor the player has seen. */
     wall: 'rgba(90, 76, 36, 0.95)',
     /** The arrow marking the player. */
     player: '#ffffff',
