@@ -5,6 +5,8 @@ import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Tools } from '@babylonjs/core/Misc/tools';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { CreateTube } from '@babylonjs/core/Meshes/Builders/tubeBuilder';
 import { CREATURE_CONFIG } from './config/creature';
 import { PLAYER_CONFIG } from './config/player';
 import { cellCenter, isFloor, type GridPosition, type Level } from './level/level';
@@ -16,6 +18,14 @@ import type { Random } from './random';
 export interface FloorPoint {
   x: number;
   z: number;
+}
+
+/** Give every vertex of `mesh` one colour (the creature has no lighting of its own). */
+function paint(mesh: Mesh, color: string) {
+  const { r, g, b } = color3(color);
+  const colors: number[] = [];
+  for (let i = 0; i < mesh.getTotalVertices(); i++) colors.push(r, g, b, 1);
+  mesh.setVerticesData(VertexBuffer.ColorKind, colors);
 }
 
 /** The four neighbours of a cell: [col, row] steps. */
@@ -33,7 +43,10 @@ const NEIGHBOURS: [number, number][] = [
  * roaming. It walks from cell centre to cell centre, so it never needs wall collisions.
  */
 export class Creature {
-  private readonly mesh: Mesh;
+  private readonly root: TransformNode;
+  private readonly material: StandardMaterial;
+  /** The legs and arms, which swing as it walks. */
+  private readonly limbs: { mesh: Mesh; kind: 'leg' | 'arm'; side: number; length: number }[] = [];
   private level: Level | undefined;
   private random: Random = Math.random;
   private floorCells: GridPosition[] = [];
@@ -49,32 +62,70 @@ export class Creature {
   private chaseTarget: GridPosition | undefined;
 
   constructor(scene: Scene) {
+    // No live lights: white emissive shows the part colours as they are, the same everywhere.
+    this.material = new StandardMaterial('creature', scene);
+    this.material.specularColor = Color3.Black();
+    this.material.emissiveColor = Color3.White();
+
+    this.root = new TransformNode('creature', scene);
     const cfg = CREATURE_CONFIG;
-    const root = new TransformNode('creature-root', scene);
-    const parts = cfg.parts.map((part) => {
+    const still = cfg.parts.map((part) => {
       const mesh = createPart(scene, part, cfg.cylinderSegments);
-      mesh.parent = root;
       mesh.position.set(...part.positionMetres);
-      const color = color3(part.color);
-      const count = mesh.getTotalVertices();
-      const colors: number[] = [];
-      for (let i = 0; i < count; i++) colors.push(color.r, color.g, color.b, 1);
-      mesh.setVerticesData(VertexBuffer.ColorKind, colors);
+      paint(mesh, part.color);
       return mesh;
     });
-    const mesh = Mesh.MergeMeshes(parts, true, true);
-    root.dispose();
-    if (!mesh) throw new Error('Could not build the creature');
-    mesh.name = 'creature';
+    still.push(this.createSmile(scene));
+    const body = Mesh.MergeMeshes(still, true, true);
+    if (!body) throw new Error('Could not build the creature');
+    this.setUp(body);
 
-    // No live lights: white emissive shows the part colours as they are, the same everywhere.
-    const material = new StandardMaterial('creature', scene);
-    material.specularColor = Color3.Black();
-    material.emissiveColor = Color3.White();
-    mesh.material = material;
+    for (const { kind, side, part } of cfg.limbs) {
+      const mesh = createPart(scene, part, cfg.cylinderSegments);
+      mesh.position.set(...part.positionMetres);
+      paint(mesh, part.color);
+      // It swings from its top: the hip or the shoulder.
+      const length = part.shape === 'box' ? part.sizeMetres[1] : part.heightMetres;
+      mesh.setPivotPoint(new Vector3(0, length / 2, 0));
+      this.setUp(mesh);
+      this.limbs.push({ mesh, kind, side, length });
+    }
+    this.root.setEnabled(false);
+  }
+
+  private setUp(mesh: Mesh) {
+    mesh.name = 'creature';
+    mesh.material = this.material;
     mesh.isPickable = false;
-    mesh.setEnabled(false);
-    this.mesh = mesh;
+    mesh.parent = this.root;
+  }
+
+  /** The smile: a thin tube along a curve across the front of the head. */
+  private createSmile(scene: Scene): Mesh {
+    const smile = CREATURE_CONFIG.smile;
+    const path: Vector3[] = [];
+    for (let i = 0; i <= smile.segments; i++) {
+      const across = (i / smile.segments) * 2 - 1;
+      path.push(
+        new Vector3(
+          (across * smile.widthMetres) / 2,
+          smile.bottomHeightMetres + smile.riseMetres * Math.abs(across) ** smile.curvePower,
+          smile.forwardMetres,
+        ),
+      );
+    }
+    const mesh = CreateTube(
+      'creature-smile',
+      {
+        path,
+        radius: smile.thicknessMetres / 2,
+        tessellation: CREATURE_CONFIG.cylinderSegments,
+        cap: Mesh.CAP_ALL,
+      },
+      scene,
+    );
+    paint(mesh, smile.color);
+    return mesh;
   }
 
   /** How far it has walked since it was made, metres. */
@@ -120,7 +171,7 @@ export class Creature {
     this.position = best ?? cellCenter(level, level.spawn);
     this.yaw = this.random() * Math.PI * 2;
     this.syncMesh();
-    this.mesh.setEnabled(true);
+    this.root.setEnabled(true);
   }
 
   /** Advance by dt seconds, with the player standing at `player`. */
@@ -258,8 +309,24 @@ export class Creature {
     return this.floorCells[Math.floor(this.random() * this.floorCells.length)];
   }
 
+  /** Place it, and pose its limbs for how far into the current step it is. */
   private syncMesh() {
-    this.mesh.position.set(this.position.x, 0, this.position.z);
-    this.mesh.rotation.y = this.yaw;
+    const { stepLengthMetres, legSwingDegrees, armSwingDegrees, snapShare } = CREATURE_CONFIG.walk;
+    const steps = this.walkedMetres / stepLengthMetres;
+    const step = Math.floor(steps);
+    // Snap from the last pose to the mirrored one early in the step (easing out), then hold.
+    const snap = 1 - (1 - Math.min(1, (steps - step) / snapShare)) ** 2;
+    const swing = (step % 2 === 0 ? 1 : -1) * (2 * snap - 1);
+
+    let drop = 0;
+    for (const limb of this.limbs) {
+      const degrees = limb.kind === 'leg' ? legSwingDegrees : -armSwingDegrees;
+      const angle = Tools.ToRadians(degrees) * limb.side * swing;
+      limb.mesh.rotation.x = angle;
+      // A leg swung out reaches less far down: lower it all so the feet stay on the floor.
+      if (limb.kind === 'leg') drop = Math.max(drop, limb.length * (1 - Math.cos(angle)));
+    }
+    this.root.position.set(this.position.x, -drop, this.position.z);
+    this.root.rotation.y = this.yaw;
   }
 }

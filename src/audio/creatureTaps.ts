@@ -25,8 +25,8 @@ export class CreatureTaps {
   private level: GainNode | undefined;
   /** Low-pass filter that muffles the taps behind walls. */
   private muffle: BiquadFilterNode | undefined;
-  /** The creature's walked distance at its last step, metres. */
-  private lastStepAt = 0;
+  /** The creature's step count at its last footstep. */
+  private lastStep = 0;
   private untilClicks = this.clickGap();
 
   /** Connect to `context` the first time it is available. */
@@ -53,7 +53,7 @@ export class CreatureTaps {
 
   /** Start counting steps afresh, for a new round. */
   reset(metresWalked: number) {
-    this.lastStepAt = metresWalked;
+    this.lastStep = this.stepOf(metresWalked);
     this.untilClicks = this.clickGap();
     if (this.context && this.level) this.level.gain.setValueAtTime(0, this.context.currentTime);
   }
@@ -81,8 +81,10 @@ export class CreatureTaps {
     // Out of hearing: keep counting, but play nothing.
     const audible = left > 0;
 
-    if (metresWalked - this.lastStepAt >= sound.footstep.stepLengthMetres) {
-      this.lastStepAt = metresWalked;
+    // A footstep as each new step starts, when the creature's legs snap into place.
+    const step = this.stepOf(metresWalked);
+    if (step !== this.lastStep) {
+      this.lastStep = step;
       if (audible) this.tap(ctx, sound.footstep, now);
     }
 
@@ -121,6 +123,10 @@ export class CreatureTaps {
     source.connect(band).connect(envelope).connect(this.level);
     const offset = Math.random() * Math.max(0, this.noise.duration - settings.decaySeconds);
     source.start(at, offset, settings.decaySeconds);
+  }
+
+  private stepOf(metresWalked: number): number {
+    return Math.floor(metresWalked / CREATURE_CONFIG.walk.stepLengthMetres);
   }
 
   /** Quiet time before the next burst of clicks, seconds. */
