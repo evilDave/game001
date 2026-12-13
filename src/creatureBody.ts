@@ -8,6 +8,7 @@ import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder'
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
 import { CreateTube } from '@babylonjs/core/Meshes/Builders/tubeBuilder';
+import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 import { CREATURE_CONFIG } from './config/creature';
 import { color3 } from './color';
 
@@ -125,21 +126,19 @@ export class CreatureBody {
     this.limb(neckNode, neck.lengthMetres, neck.thicknessMetres, neck.thicknessMetres);
     const headNode = this.joint(neckNode, 0, -neck.lengthMetres, 0);
     headNode.rotation.x = neckHang;
-    // A thin disc: a very short cylinder, turned to face forward.
-    const headRadius = head.diameterMetres / 2;
+    // A thin oval disc: a very short cylinder, stretched, turned to face forward. Before turning,
+    // its local x is the width and local z the height.
+    const headCentre = -head.heightMetres / 2;
     const headMesh = CreateCylinder(
       'creature-head',
-      {
-        height: head.thicknessMetres,
-        diameter: head.diameterMetres,
-        tessellation: head.edgeSegments,
-      },
+      { height: head.thicknessMetres, diameter: 1, tessellation: head.edgeSegments },
       scene,
     );
-    this.attach(headMesh, headNode, 0, -headRadius, 0);
+    headMesh.scaling.set(head.widthMetres, 1, head.heightMetres);
     headMesh.rotation.x = Math.PI / 2;
+    this.attach(headMesh, headNode, 0, headCentre, 0, this.gougedMaterial());
     const frown = this.createFrown(head.thicknessMetres / 2);
-    this.attach(frown, headNode, 0, -headRadius, 0, faceMaterial);
+    this.attach(frown, headNode, 0, headCentre, 0, faceMaterial);
 
     // Centre it between the hips and the head, so it turns about its middle.
     const headZ = shoulderZ + neck.lengthMetres * Math.sin(neckHang);
@@ -173,6 +172,61 @@ export class CreatureBody {
     for (const { node, side } of this.shoulders) {
       node.rotation.x = -(rad(arms.hangDegrees) - rad(armSwingDegrees) * side * swing);
     }
+  }
+
+  /** The body's colour, with deep gouges drawn over it at random. */
+  private gougedMaterial(): StandardMaterial {
+    const cfg = CREATURE_CONFIG;
+    const g = cfg.body.head.gouges;
+    const size = g.textureSizePx;
+    const texture = new DynamicTexture('creature-head', size, this.scene, true);
+    const ctx = texture.getContext();
+    ctx.fillStyle = cfg.bodyColor;
+    ctx.fillRect(0, 0, size, size);
+    const between = (min: number, max: number) => min + Math.random() * (max - min);
+
+    const count = Math.floor(between(g.minCount, g.maxCount + 1));
+    // Claw marks run roughly the same way.
+    const baseTilt = rad(between(-g.maxTiltDegrees, g.maxTiltDegrees));
+    for (let i = 0; i < count; i++) {
+      const length = between(g.minLengthShare, g.maxLengthShare) * size;
+      const width = between(g.minWidthPx, g.maxWidthPx);
+      const tilt = baseTilt + rad(between(-g.tiltVariationDegrees, g.tiltVariationDegrees));
+      const cx = between(g.edgeMarginShare, 1 - g.edgeMarginShare) * size;
+      const cy = between(g.edgeMarginShare, 1 - g.edgeMarginShare) * size;
+      const along = { x: Math.cos(tilt), y: Math.sin(tilt) };
+      const across = { x: -along.y, y: along.x };
+      // Two jagged edges that meet at the ends: thickest in the middle.
+      const left: { x: number; y: number }[] = [];
+      const right: { x: number; y: number }[] = [];
+      for (let p = 0; p < g.points; p++) {
+        const t = p / (g.points - 1);
+        const half = (Math.sin(t * Math.PI) * width) / 2;
+        const d = (t - 0.5) * length;
+        const stray = () => between(-g.jaggedPx, g.jaggedPx);
+        const x = cx + along.x * d;
+        const y = cy + along.y * d;
+        left.push({ x: x + across.x * (half + stray()), y: y + across.y * (half + stray()) });
+        right.push({ x: x - across.x * (half + stray()), y: y - across.y * (half + stray()) });
+      }
+      ctx.beginPath();
+      [...left, ...right.reverse()].forEach((pt, n) =>
+        n ? ctx.lineTo(pt.x, pt.y) : ctx.moveTo(pt.x, pt.y),
+      );
+      ctx.closePath();
+      ctx.lineJoin = 'miter';
+      ctx.lineWidth = g.rimPx * 2;
+      ctx.strokeStyle = g.rimColor;
+      ctx.stroke();
+      ctx.fillStyle = g.color;
+      ctx.fill();
+    }
+    texture.update();
+
+    const material = new StandardMaterial('creature-head', this.scene);
+    material.disableLighting = true;
+    material.emissiveTexture = texture;
+    return material;
   }
 
   private flatMaterial(name: string, color: string): StandardMaterial {

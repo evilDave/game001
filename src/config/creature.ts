@@ -100,20 +100,57 @@ export const CREATURE_CONFIG = {
       /** How far it hangs forward of straight down from the shoulders, degrees. */
       hangDegrees: 28,
     },
-    /** The head: a thin round disc, like a sheet of paper, hanging from the neck facing forward. */
+    /**
+     * The head: a thin oval disc, like a sheet of paper, hanging from the neck facing forward,
+     * gouged on both sides.
+     */
     head: {
-      diameterMetres: 0.26,
+      widthMetres: 0.22,
+      heightMetres: 0.32,
       /** Front to back, metres. */
       thicknessMetres: 0.006,
-      /** Sides used to draw its round edge. */
+      /** Sides used to draw its edge. */
       edgeSegments: 32,
+      /**
+       * Deep gouges, as if clawed: thick, rough, jagged marks cut through the black. Drawn once
+       * onto a generated texture, at random. Sizes are in pixels of that texture.
+       */
+      gouges: {
+        /** Width and height of the texture, pixels. */
+        textureSizePx: 256,
+        /** Gouges on each head: random between these. */
+        minCount: 3,
+        maxCount: 6,
+        /** Length of a gouge, as a share of the texture's size: random between these. */
+        minLengthShare: 0.25,
+        maxLengthShare: 0.6,
+        /** Widest a gouge gets in the middle, pixels: random between these. */
+        minWidthPx: 6,
+        maxWidthPx: 14,
+        /** Points along each gouge; more points make it more jagged. */
+        points: 9,
+        /** How far each point strays sideways, pixels. */
+        jaggedPx: 5,
+        /** The colour showing through the gouge. */
+        color: '#3d352c',
+        /** The rim around each gouge, slightly lighter, where the surface is torn. */
+        rimColor: '#5a5046',
+        /** Width of the rim, pixels. */
+        rimPx: 2,
+        /** Most the set of gouges leans from straight across, degrees. */
+        maxTiltDegrees: 35,
+        /** Most each gouge leans away from the others, degrees (claw marks run roughly together). */
+        tiltVariationDegrees: 18,
+        /** Gouge middles stay at least this far from the texture's edges, as a share of its size. */
+        edgeMarginShare: 0.2,
+      },
     },
   },
   /**
    * Its frown: a thin dark red curve across the face, high in the middle and drooping at the ends.
    */
   frown: {
-    /** From one end to the other, metres (the head is 0.26 m across). */
+    /** From one end to the other, metres (the head is 0.22 m wide). */
     widthMetres: 0.12,
     /** Height of the middle of the curve below the centre of the head, metres. */
     belowCentreMetres: 0.05,
