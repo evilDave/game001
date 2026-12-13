@@ -4,7 +4,7 @@ export const GAME_CONFIG = {
     /** Office objects placed each round, the key included, per open floor cell of the map. */
     perFloorCell: 0.375,
     /** How bright the object hiding the key is, compared with the others (1 is the same). */
-    keyBrightness: 1.35,
+    keyBrightness: 1.2,
     /** Closest an object may be to a wall (the edge of its floor cell), metres. */
     wallMarginMetres: 0.35,
     /** Closest two objects may be to each other, metres. */
