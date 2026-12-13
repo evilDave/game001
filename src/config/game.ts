@@ -3,6 +3,8 @@ export const GAME_CONFIG = {
   objects: {
     /** Office objects placed each round, the key included, per open floor cell of the map. */
     perFloorCell: 0.375,
+    /** How bright the object hiding the key is, compared with the others (1 is the same). */
+    keyBrightness: 1.35,
     /** Closest an object may be to a wall (the edge of its floor cell), metres. */
     wallMarginMetres: 0.35,
     /** Closest two objects may be to each other, metres. */
@@ -11,7 +13,7 @@ export const GAME_CONFIG = {
     maxPlacementTries: 50,
   },
   /** Furthest away an object can be looked at or picked up, metres from the eyes. */
-  interactReachMetres: 1.8,
+  interactReachMetres: 5.4,
   /** How long a message about an object stays on screen, seconds. */
   messageSeconds: 2.5,
   /** How close the player has to walk to the crack of light to escape, metres (to its centre). */
@@ -26,12 +28,12 @@ export const GAME_CONFIG = {
     /** The start and pause screen's control hints. */
     hint: {
       mouse:
-        'WASD or arrow keys to walk, mouse to look, E to look closer, M for the map, Esc to release the mouse',
+        'WASD or arrow keys to walk, mouse to look, click to look closer, M for the map, Esc to release the mouse',
       touch:
         'Joystick to walk, drag to look, Look closer when something is in reach, tap the map to enlarge it, ❚❚ to pause',
     },
     /** Shown while an object is in reach. */
-    interactPrompt: 'E: look closer',
+    interactPrompt: 'Click: look closer',
     /** The touch button for looking closer, shown while an object is in reach. */
     interactButton: 'Look closer',
     pauseButton: '❚❚',

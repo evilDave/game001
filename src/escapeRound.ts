@@ -56,8 +56,12 @@ export class EscapeRound {
     this.factory = new PropFactory(scene, theme.props);
     this.creature = new Creature(scene);
 
-    window.addEventListener('keydown', (e) => {
-      if (CONTROLS_CONFIG.interact.includes(e.code) && !e.repeat) this.interact();
+    // Only while the mouse is captured: the click that captures it does not count, and taps on a
+    // touch screen (which can also send mouse events) never do.
+    document.addEventListener('mousedown', (e) => {
+      if (document.pointerLockElement && e.button === CONTROLS_CONFIG.interactMouseButton) {
+        this.interact();
+      }
     });
   }
 
@@ -80,6 +84,7 @@ export class EscapeRound {
     this.random = random;
     this.placeProps(level, built);
     this.keyProp = this.props[Math.floor(this.random() * this.props.length)];
+    if (this.keyProp) this.factory.brighten(this.keyProp, GAME_CONFIG.objects.keyBrightness);
     this.creature.start(level, random, this.player.position);
     this.sounds.reset(this.creature.metresWalked);
   }
@@ -136,7 +141,7 @@ export class EscapeRound {
     this.minimap.setLargeOpen(false);
   }
 
-  /** Look closer at the object in the middle of the view (E, or the touch button). */
+  /** Look closer at the object in the middle of the view (left click, or the touch button). */
   interact() {
     if (this.finished || !this.player.isActive) return;
     const prop = this.aimedProp();

@@ -81,6 +81,15 @@ export class PropFactory {
     return { kind, mesh, x, z };
   }
 
+  /** Make `prop` look brighter by `factor` (1 leaves it as it is). */
+  brighten(prop: Prop, factor: number) {
+    const colors = prop.mesh.getVerticesData(VertexBuffer.ColorKind);
+    if (!colors) return;
+    // Every fourth value is alpha, which stays as it is.
+    const brighter = colors.map((value, i) => (i % 4 === 3 ? value : value * factor));
+    prop.mesh.setVerticesData(VertexBuffer.ColorKind, brighter);
+  }
+
   /** Colour each vertex: the shape's colour times the light falling on it. */
   private bakeColors(mesh: Mesh, color: Color3, lighting: BakedLighting) {
     const world = mesh.computeWorldMatrix(true);
