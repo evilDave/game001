@@ -1,24 +1,56 @@
 import { KEY_CONFIG } from '../config/key';
 
+/** Where the player is, compared with the key's object, for its sounds. */
+export interface KeyHearing {
+  /** Whether the key's object is still there. */
+  present: boolean;
+  /** How far it is to walk to it, metres (Infinity if it cannot be reached). */
+  walkingMetres: number;
+  /** How far it is in a straight line, metres. */
+  straightMetres: number;
+  /** Whether nothing stands between it and the player. */
+  clearView: boolean;
+}
+
+/** Loudness, 0 to 1, of a part of the sound `distance` away that carries `range`. */
+function falloff(distance: number, range: number): number {
+  const left = Math.max(0, 1 - distance / range);
+  return left ** KEY_CONFIG.sound.falloffPower;
+}
+
 /**
- * The sounds of the object hiding the key, generated with the Web Audio API (design decision 27):
- * a faint, constant electrical buzz with a soft hiss, and a burst of broken noise each time it
- * glitches. Both are heard only while nothing stands between it and the player (whichever way
- * they face), and louder the closer they are.
+ * The sounds of the object hiding the key, generated with the Web Audio API (design decision 27),
+ * in three parts that carry different distances: a faint, low electrical buzz heard through
+ * walls a couple of rooms away (muffled while walls are in the way), a soft hiss heard in the
+ * corridors next door, and, as it glitches, a brief crossfade from those to a different,
+ * staticky machine hum, heard only while it is in sight. Each is louder the closer the player is.
  *
  * It plays through the audio context it is given (the room hum's), so pausing that pauses this.
  */
 export class KeySounds {
   private context: AudioContext | undefined;
   private noise: AudioBuffer | undefined;
-  /** Loudness for distance and sight; everything goes through it. */
-  private level: GainNode | undefined;
-  /** The buzz and hiss: faded out while the object glitches. */
+  /** Overall loudness (volume); everything goes through it. */
+  private master: GainNode | undefined;
+  /** Loudness of the buzz and of the hiss as shares of volume. */
+  private buzzShare: GainNode | undefined;
+  private hissShare: GainNode | undefined;
+  /** Loudness of the buzz for distance. */
+  private buzzLevel: GainNode | undefined;
+  /** Muffles the buzz behind walls. */
+  private muffle: BiquadFilterNode | undefined;
+  /** Loudness of the hiss for distance. */
+  private hissLevel: GainNode | undefined;
+  /** Loudness of the glitch's hum for distance and sight. */
+  private glitchLevel: GainNode | undefined;
+  /** The buzz and hiss: faded out while the object glitches (when the glitch can be heard). */
   private normal: GainNode | undefined;
   /** The other, staticky machine hum: faded in while the object glitches. */
   private other: GainNode | undefined;
+  /** Whether the glitch's sound can be heard from where the player is. */
+  private glitchAudible = false;
 
-  /** Connect to `context` the first time it is available, and start the (silent) buzz. */
+  /** Connect to `context` the first time it is available, and start the (silent) sounds. */
   attach(context: AudioContext) {
     if (this.context) return;
     const { sound } = KEY_CONFIG;
@@ -32,33 +64,47 @@ export class KeySounds {
     const data = this.noise.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
 
-    this.level = context.createGain();
-    this.level.gain.value = 0;
-    this.level.connect(context.destination);
+    const master = context.createGain();
+    master.gain.value = sound.volume;
+    master.connect(context.destination);
+    this.master = master;
     this.normal = context.createGain();
-    this.normal.connect(this.level);
-    this.other = context.createGain();
-    this.other.gain.value = 0;
-    this.other.connect(this.level);
+    this.normal.connect(master);
+    const silent = () => {
+      const gain = context.createGain();
+      gain.gain.value = 0;
+      return gain;
+    };
 
-    // The buzz: a harsh sawtooth with its boomy bottom cut off, and a soft hiss.
+    // The buzz: a harsh sawtooth with its boomy bottom cut off, muffled behind walls.
     const buzzFilter = context.createBiquadFilter();
     buzzFilter.type = 'highpass';
     buzzFilter.frequency.value = sound.buzz.highpassHz;
-    const buzzLevel = context.createGain();
-    buzzLevel.gain.value = sound.buzz.gain;
-    buzzFilter.connect(buzzLevel).connect(this.normal);
+    const buzzShare = context.createGain();
+    buzzShare.gain.value = sound.buzz.gain;
+    this.buzzShare = buzzShare;
+    this.muffle = context.createBiquadFilter();
+    this.muffle.type = 'lowpass';
+    this.muffle.frequency.value = sound.buzz.muffledCutoffHz;
+    this.buzzLevel = silent();
+    buzzFilter.connect(buzzShare).connect(this.muffle).connect(this.buzzLevel).connect(this.normal);
     const buzz = context.createOscillator();
     buzz.type = 'sawtooth';
     buzz.frequency.value = sound.buzz.hz;
     buzz.connect(buzzFilter);
     buzz.start();
 
-    const hiss = this.loopedNoise(context);
-    const hissLevel = context.createGain();
-    hissLevel.gain.value = sound.buzz.hissGain;
-    hiss.connect(hissLevel).connect(this.normal);
+    // The hiss.
+    const hissShare = context.createGain();
+    hissShare.gain.value = sound.hiss.gain;
+    this.hissShare = hissShare;
+    this.hissLevel = silent();
+    this.loopedNoise(context).connect(hissShare).connect(this.hissLevel).connect(this.normal);
 
+    // The glitch's hum, silent until a glitch.
+    this.other = silent();
+    this.glitchLevel = silent();
+    this.other.connect(this.glitchLevel).connect(master);
     this.buildOtherHum(context, this.other);
   }
 
@@ -103,27 +149,38 @@ export class KeySounds {
     this.loopedNoise(context).connect(band).connect(stutter).connect(staticLevel).connect(out);
   }
 
-  /**
-   * Follow the player. present says whether the key's object is still there, distanceMetres
-   * is the straight-line distance to it and clearView whether nothing stands in between.
-   */
-  update(present: boolean, distanceMetres: number, clearView: boolean) {
+  /** Follow where the player is, compared with the key's object. */
+  update(hearing: KeyHearing) {
     const ctx = this.context;
-    if (!ctx || !this.level) return;
+    if (!ctx || !this.buzzLevel || !this.hissLevel || !this.glitchLevel || !this.muffle) return;
     const { sound } = KEY_CONFIG;
     const now = ctx.currentTime;
-    const left = Math.max(0, 1 - distanceMetres / sound.hearingRangeMetres);
-    const loudness = present && clearView ? sound.volume * left ** sound.falloffPower : 0;
-    this.level.gain.setTargetAtTime(loudness, now, sound.smoothingSeconds);
+    const { present, walkingMetres, straightMetres, clearView } = hearing;
+    const buzz = present ? falloff(walkingMetres, sound.buzz.rangeMetres) : 0;
+    const hiss = present ? falloff(walkingMetres, sound.hiss.rangeMetres) : 0;
+    const glitch = present && clearView ? falloff(straightMetres, sound.glitch.rangeMetres) : 0;
+    this.glitchAudible = glitch > 0;
+    // Read every time, so tuning in the dev menu is heard at once.
+    this.master?.gain.setTargetAtTime(sound.volume, now, sound.smoothingSeconds);
+    this.buzzShare?.gain.setTargetAtTime(sound.buzz.gain, now, sound.smoothingSeconds);
+    this.hissShare?.gain.setTargetAtTime(sound.hiss.gain, now, sound.smoothingSeconds);
+    this.buzzLevel.gain.setTargetAtTime(buzz, now, sound.smoothingSeconds);
+    this.hissLevel.gain.setTargetAtTime(hiss, now, sound.smoothingSeconds);
+    this.glitchLevel.gain.setTargetAtTime(glitch, now, sound.smoothingSeconds);
+    this.muffle.frequency.setTargetAtTime(
+      clearView ? sound.buzz.clearCutoffHz : sound.buzz.muffledCutoffHz,
+      now,
+      sound.smoothingSeconds,
+    );
   }
 
   /**
-   * As the object glitches: the buzz briefly crossfades to the other, staticky machine hum, then
-   * back (heard by the same rule as the buzz).
+   * As the object glitches: the buzz and hiss briefly crossfade to the other, staticky machine
+   * hum, then back; only while it is in sight (otherwise nothing changes).
    */
   glitch() {
     const ctx = this.context;
-    if (!ctx || !this.normal || !this.other) return;
+    if (!ctx || !this.normal || !this.other || !this.glitchAudible) return;
     const { gain, fadeSeconds, holdSeconds } = KEY_CONFIG.sound.glitch;
     const now = ctx.currentTime;
     const faded = now + fadeSeconds;

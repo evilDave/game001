@@ -17,10 +17,19 @@ import type { Minimap } from './minimap';
 import { Creature } from './creature';
 import { CREATURE_CONFIG } from './config/creature';
 import type { CreatureSounds } from './audio/creatureSounds';
-import type { KeySounds } from './audio/keySounds';
+import type { KeyHearing, KeySounds } from './audio/keySounds';
 import { KeyGlitch } from './keyGlitch';
 import { hasLineOfSight } from './level/sight';
+import { walkingDistanceAt, walkingDistances } from './level/walkingDistance';
 import { dev } from './dev/devSettings';
+
+/** For the key's sounds once it is gone. */
+const NOTHING_TO_HEAR: KeyHearing = {
+  present: false,
+  walkingMetres: Infinity,
+  straightMetres: Infinity,
+  clearView: false,
+};
 
 /**
  * One round of the game: office objects are scattered over the floor, and one of them, which
@@ -40,6 +49,8 @@ export class EscapeRound {
   private props: Prop[] = [];
   private propOfMesh = new Map<AbstractMesh, Prop>();
   private keyProp: Prop | undefined;
+  /** How far it is to walk to the key's object from each floor cell, metres (for its sounds). */
+  private keyWalking = new Float64Array(0);
   private door: ExitDoor | undefined;
   private hasKey = false;
   private finished = false;
@@ -91,6 +102,7 @@ export class EscapeRound {
     this.random = random;
     this.placeProps(level, built);
     this.keyProp = this.makeKey(built);
+    if (this.keyProp) this.keyWalking = walkingDistances(level, this.keyProp);
     this.keyGlitch.start(this.keyProp);
     this.creature.start(level, random, this.player.position);
     this.sounds.reset(this.creature.metresWalked);
@@ -156,7 +168,7 @@ export class EscapeRound {
   private end() {
     this.finished = true;
     this.keyGlitch.stop();
-    this.keySounds.update(false, Infinity, false);
+    this.keySounds.update(NOTHING_TO_HEAR);
     this.hud.reset();
     this.minimap.setLargeOpen(false);
   }
@@ -167,13 +179,16 @@ export class EscapeRound {
     const present = key !== undefined && !this.hasKey;
     const glitched = this.keyGlitch.update(dt, this.camera);
     if (!present || !this.level) {
-      this.keySounds.update(false, Infinity, false);
+      this.keySounds.update(NOTHING_TO_HEAR);
       return;
     }
     const player = this.player.position;
-    const distance = Math.hypot(player.x - key.x, player.z - key.z);
-    const clearView = hasLineOfSight(this.level, player, key);
-    this.keySounds.update(true, distance, clearView);
+    this.keySounds.update({
+      present: true,
+      walkingMetres: walkingDistanceAt(this.level, this.keyWalking, player),
+      straightMetres: Math.hypot(player.x - key.x, player.z - key.z),
+      clearView: hasLineOfSight(this.level, player, key),
+    });
     if (glitched) this.keySounds.glitch();
   }
 

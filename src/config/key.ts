@@ -16,14 +16,14 @@ export const KEY_CONFIG = {
     /** Chance at each flicker that the glitch shows nothing for that moment, 0 to 1. */
     offChance: 0.3,
     /** How much brighter the band flickers, as a share of the object's own colour, 0 to 1. */
-    brightness: 0.15,
+    brightness: 0.25,
     /**
      * It shows only in a horizontal band across part of the object, like a video tape's tracking
      * line, at a random height each flicker.
      */
     band: {
       /** The band's height, as a share of the object's height, 0 to 1. */
-      heightShare: 0.25,
+      heightShare: 0.33,
     },
     /** It is stronger while the player looks straight at the object. */
     lookingAt: {
@@ -40,42 +40,55 @@ export const KEY_CONFIG = {
   },
   sound: {
     /**
-     * Furthest away it can be heard, metres in a straight line. It is heard only while nothing
-     * stands between it and the player, whichever way they face.
-     */
-    hearingRangeMetres: 60,
-    /**
-     * Overall loudness right next to it, 0 to 1: the buzz and the glitch's hum are each a share
-     * of this.
+     * Overall loudness right next to it, 0 to 1: each part of the sound is a share of this. The
+     * parts carry different distances: the buzz through walls a couple of rooms away, the hiss to
+     * the corridors next door, and the glitch's sound only in sight (the same room or corridor).
+     * Each is louder the closer the player is.
      */
     volume: 0.22,
     /**
-     * How loudness falls with distance: share of the range left, raised to this power. Below 1 it
-     * stays nearly as loud over most of the range, fading only towards its far end.
+     * How each part's loudness falls with distance: share of its range left, raised to this
+     * power. Below 1 it stays nearly as loud over most of the range, fading towards its far end.
      */
     falloffPower: 0.35,
-    /** How quickly loudness follows changes, seconds (time constant). */
+    /** How quickly loudness and muffling follow changes, seconds (time constant). */
     smoothingSeconds: 0.1,
     /** Length of the random noise the static is cut from, seconds. */
     noiseSeconds: 1,
-    /** The constant electrical buzz. */
+    /** The constant, low electrical buzz: heard furthest, through walls. */
     buzz: {
       /** Pitch of the buzz, Hz (mains hum is 100 or 120). */
       hz: 120,
-      /** Loudness of the buzz, 0 to 1 (barely there: the glitch's hum is set apart from it). */
+      /** Loudness of the buzz, as a share of volume, 0 to 1 (barely there). */
       gain: 0.05,
       /** Cuts the buzz's lowest, boomy part below this, Hz (a high-pass filter). */
       highpassHz: 240,
-      /** Soft hiss of static under the buzz, 0 to 1. */
-      hissGain: 0.02,
+      /** Furthest away it can be heard, metres of walking (the route, not through walls). */
+      rangeMetres: 40,
+      /** Brightest it sounds with nothing in the way, Hz (a low-pass filter's cutoff). */
+      clearCutoffHz: 6000,
+      /** How dull it sounds behind walls, Hz (a low-pass filter's cutoff). */
+      muffledCutoffHz: 500,
+    },
+    /** A soft hiss of static: heard in the corridors next to the key's room. */
+    hiss: {
+      /** Loudness, as a share of volume, 0 to 1. */
+      gain: 0.02,
+      /** Furthest away it can be heard, metres of walking (the route, not through walls). */
+      rangeMetres: 15,
     },
     /**
      * As each glitch starts, the buzz briefly crossfades to a different, lower machine hum full of
      * stuttering static, then back.
      */
     glitch: {
-      /** Loudness of the other hum, as a share of the overall loudness at that distance. */
+      /** Loudness of the other hum, as a share of volume, 0 to 1. */
       gain: 0.6,
+      /**
+       * Furthest away it can be heard, metres in a straight line; only while nothing stands
+       * between the object and the player (whichever way they face).
+       */
+      rangeMetres: 20,
       /** Time to fade across each way, seconds. */
       fadeSeconds: 0.05,
       /** Time the other hum holds between the fades, seconds. */
