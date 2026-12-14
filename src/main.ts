@@ -26,6 +26,7 @@ import { TouchControls } from './touchControls';
 import { TOUCH_CONFIG } from './config/touch';
 import { DEV_CONFIG } from './config/dev';
 import { DevMenu } from './dev/devMenu';
+import { DevLights } from './dev/devLights';
 
 const canvas = document.getElementById('renderCanvas') as HTMLCanvasElement;
 const overlay = document.getElementById('overlay') as HTMLElement;
@@ -200,10 +201,12 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) leaveTouchPlay();
 });
 
+const devLights = new DevLights();
 engine.runRenderLoop(() => {
   const dt = Math.min(engine.getDeltaTime() / 1000, RENDERING_CONFIG.maxFrameTimeSeconds);
   player.update(dt);
   round.update(dt);
+  devLights.update(round.keyReadout);
   scene.render();
 });
 

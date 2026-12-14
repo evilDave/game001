@@ -324,3 +324,37 @@ body.touch-mode #minimap {
   margin: 0.6em 0 0;
   opacity: 0.6;
 }
+
+/* Lights for the key's sounds and glitch (dev menu). */
+#dev-lights {
+  position: absolute;
+  left: 50%;
+  bottom: 0.6em;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 1.2em;
+  padding: 0.35em 0.9em;
+  background: rgba(0, 0, 0, 0.45);
+  border-radius: 6px;
+  font-family: system-ui, sans-serif;
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+#dev-lights > div {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+}
+
+.dev-light {
+  width: 0.75em;
+  height: 0.75em;
+  border-radius: 50%;
+}
+
+.dev-light-value {
+  min-width: 2.6em;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}

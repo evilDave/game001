@@ -17,7 +17,7 @@ import type { Minimap } from './minimap';
 import { Creature } from './creature';
 import { CREATURE_CONFIG } from './config/creature';
 import type { CreatureSounds } from './audio/creatureSounds';
-import type { KeyHearing, KeySounds } from './audio/keySounds';
+import type { KeyHearing, KeySoundLevels, KeySounds } from './audio/keySounds';
 import { KeyGlitch } from './keyGlitch';
 import { hasLineOfSight } from './level/sight';
 import { walkingDistanceAt, walkingDistances } from './level/walkingDistance';
@@ -190,6 +190,11 @@ export class EscapeRound {
       clearView: hasLineOfSight(this.level, player, key),
     });
     if (glitched) this.keySounds.glitch();
+  }
+
+  /** What the key is doing, for the dev menu's lights. */
+  get keyReadout(): KeySoundLevels & { glitching: boolean } {
+    return { ...this.keySounds.levels, glitching: this.keyGlitch.isGlitching };
   }
 
   /** Make the key's object glitch now (a dev menu aid). */

@@ -15,6 +15,16 @@ export interface KeyHearing {
   clearView: boolean;
 }
 
+/** How loud each part of the key's sound is now, 0 to 1 of its loudest (for testing). */
+export interface KeySoundLevels {
+  buzz: number;
+  hiss: number;
+  /** How loud the glitch's sound would be, if the object glitched now. */
+  glitch: number;
+  /** Whether the glitch's sound is playing now. */
+  glitchPlaying: boolean;
+}
+
 /** Loudness, 0 to 1, of a part of the sound `distance` away that carries `range`. */
 function falloff(distance: number, range: number, power = KEY_CONFIG.sound.falloffPower): number {
   const left = Math.max(0, 1 - distance / range);
@@ -50,8 +60,10 @@ export class KeySounds {
   private normal: GainNode | undefined;
   /** The other, staticky machine hum: faded in while the object glitches. */
   private other: GainNode | undefined;
-  /** Whether the glitch's sound can be heard from where the player is. */
-  private glitchAudible = false;
+  /** How loud each part is now, for testing (see levels). */
+  private current = { buzz: 0, hiss: 0, glitch: 0 };
+  /** When the glitch's sound under way ends, audio-context seconds. */
+  private glitchEndsAt = -Infinity;
 
   /** Connect to `context` the first time it is available, and start the (silent) sounds. */
   attach(context: AudioContext) {
@@ -162,17 +174,18 @@ export class KeySounds {
 
   /** Follow where the player is, compared with the key's object. */
   update(hearing: KeyHearing) {
-    const ctx = this.context;
-    if (!ctx || !this.buzzLevel || !this.hissLevel || !this.glitchLevel || !this.muffle) return;
     const { sound } = KEY_CONFIG;
-    const now = ctx.currentTime;
     const { present, walkingMetres, straightMetres, clearView } = hearing;
     const buzz = present ? falloff(walkingMetres, sound.buzz.rangeMetres) : 0;
     const hiss = present
       ? falloff(walkingMetres, sound.hiss.rangeMetres, sound.hiss.falloffPower)
       : 0;
     const glitch = present && clearView ? falloff(straightMetres, sound.glitch.rangeMetres) : 0;
-    this.glitchAudible = glitch > 0;
+    // Worked out even before the audio starts, so the dev menu's lights show it.
+    this.current = { buzz, hiss, glitch };
+    const ctx = this.context;
+    if (!ctx || !this.buzzLevel || !this.hissLevel || !this.glitchLevel || !this.muffle) return;
+    const now = ctx.currentTime;
     // Read every time, so tuning in the dev menu is heard at once.
     this.master?.gain.setTargetAtTime(sound.volume, now, sound.smoothingSeconds);
     this.buzzShare?.gain.setTargetAtTime(sound.buzz.gain, now, sound.smoothingSeconds);
@@ -193,12 +206,13 @@ export class KeySounds {
    */
   glitch() {
     const ctx = this.context;
-    if (!ctx || !this.normal || !this.other || !this.glitchAudible) return;
+    if (!ctx || !this.normal || !this.other || this.current.glitch <= 0) return;
     const { gain, fadeSeconds, holdSeconds } = KEY_CONFIG.sound.glitch;
     const now = ctx.currentTime;
     const faded = now + fadeSeconds;
     const back = faded + holdSeconds;
     const end = back + fadeSeconds;
+    this.glitchEndsAt = end;
     for (const [param, from, to] of [
       [this.normal.gain, 1, 0],
       [this.other.gain, 0, gain],
@@ -209,6 +223,12 @@ export class KeySounds {
       param.setValueAtTime(to, back);
       param.linearRampToValueAtTime(from, end);
     }
+  }
+
+  /** How loud each part of the sound is now (for the dev menu's lights). */
+  get levels(): KeySoundLevels {
+    const now = this.context?.currentTime ?? 0;
+    return { ...this.current, glitchPlaying: now < this.glitchEndsAt };
   }
 
   /** The sound of picking up the key: a jingle, then it drops into a pocket. */
@@ -268,13 +288,12 @@ export class KeySounds {
     this.clink(ctx, muffle, drop + pocket.lastClinkSeconds);
   }
 
-  /** One metallic clink at time `at`: a sharp tick and a short, uneven ring. */
+  /** One metallic clink at time `at`: a sharp, noisy clack and a very short, uneven ring. */
   private clink(ctx: AudioContext, out: AudioNode, at: number) {
     const { jingle } = KEY_CONFIG.sound.pickup;
-    const pitch = 1 + (Math.random() * 2 - 1) * jingle.pitchVariation;
     for (const partial of jingle.partials) {
       const osc = ctx.createOscillator();
-      osc.frequency.value = partial.hz * pitch;
+      osc.frequency.value = partial.hz * (1 + (Math.random() * 2 - 1) * jingle.pitchVariation);
       const level = ctx.createGain();
       level.gain.setValueAtTime(jingle.gain * partial.gain, at);
       level.gain.setTargetAtTime(0, at, jingle.decaySeconds / TIME_CONSTANTS_TO_SILENCE);

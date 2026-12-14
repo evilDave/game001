@@ -19,13 +19,17 @@ export interface DevActions {
   glitchKey: () => void;
 }
 
-type Flag = keyof Pick<DevState, 'creature' | 'showKey' | 'revealMap' | 'walkThroughWalls'>;
+type Flag = keyof Pick<
+  DevState,
+  'creature' | 'showKey' | 'revealMap' | 'walkThroughWalls' | 'keyLights'
+>;
 
 const FLAGS: { flag: Flag; label: string }[] = [
   { flag: 'creature', label: 'Creature in the game' },
   { flag: 'showKey', label: 'Show the key on the map' },
   { flag: 'revealMap', label: 'Reveal the whole map' },
   { flag: 'walkThroughWalls', label: 'Walk through walls' },
+  { flag: 'keyLights', label: 'Lights for the key sounds and glitch' },
 ];
 
 function element<T extends HTMLElement>(id: string): T {

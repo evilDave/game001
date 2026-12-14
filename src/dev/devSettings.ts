@@ -22,6 +22,8 @@ export interface DevState {
   revealMap: boolean;
   /** Walk through walls. */
   walkThroughWalls: boolean;
+  /** Show lights along the bottom of the screen for the key's sounds and glitch. */
+  keyLights: boolean;
   /** Tuned values, by Tunable id; anything missing has its standard value. */
   tuning: Record<string, number>;
 }
@@ -298,6 +300,7 @@ const DEFAULT_STATE: DevState = {
   showKey: false,
   revealMap: false,
   walkThroughWalls: false,
+  keyLights: true,
   tuning: {},
 };
 

@@ -68,6 +68,11 @@ export class KeyGlitch {
     this.glitchLeft = 0;
   }
 
+  /** Whether a glitch is under way. */
+  get isGlitching(): boolean {
+    return this.glitchLeft > 0;
+  }
+
   /** Glitch at the next update, instead of waiting (for testing). */
   glitchNow() {
     if (this.glitchLeft <= 0) this.untilGlitch = 0;

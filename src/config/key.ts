@@ -157,33 +157,37 @@ export const KEY_CONFIG = {
       volume: 0.5,
       /** The jingle. */
       jingle: {
-        /** Clinks in it. */
-        clinks: 3,
+        /** Clinks in it: keys knocking together, quick and uneven. */
+        clinks: 5,
         /** Time between clinks, seconds. */
-        spacingSeconds: 0.07,
+        spacingSeconds: 0.045,
         /** Random change in that time from clink to clink, as a share, 0 to 1. */
-        spacingVariation: 0.35,
+        spacingVariation: 0.5,
         /**
-         * The ringing pitches of a clink, Hz, and their loudness: uneven, like small metal
-         * parts, not a musical note.
+         * The pitches in a clink, Hz, and their loudness: high and uneven, like small pieces of
+         * metal knocking, not a bell's note.
          */
         partials: [
-          { hz: 2350, gain: 1 },
-          { hz: 3870, gain: 0.6 },
-          { hz: 5420, gain: 0.4 },
-          { hz: 7130, gain: 0.25 },
+          { hz: 3100, gain: 1 },
+          { hz: 4700, gain: 0.8 },
+          { hz: 6900, gain: 0.6 },
+          { hz: 8800, gain: 0.45 },
+          { hz: 11200, gain: 0.3 },
         ],
-        /** Random change in pitch from clink to clink, as a share, 0 to 1. */
-        pitchVariation: 0.06,
-        /** Time a clink takes to ring away, seconds. */
-        decaySeconds: 0.18,
+        /**
+         * Random change in each pitch, separately, from clink to clink, as a share, 0 to 1: no two
+         * clinks ring the same, so it never settles into a chime.
+         */
+        pitchVariation: 0.1,
+        /** Time a clink takes to die away, seconds (short: a clack, not a ring). */
+        decaySeconds: 0.05,
         /** Loudness of a clink's ring, 0 to 1. */
-        gain: 0.3,
-        /** The sharp tick at the start of each clink: loudness, 0 to 1, and time to die away. */
-        tickGain: 0.35,
-        tickSeconds: 0.006,
-        /** Only noise above this is heard in the tick, Hz (a high-pass filter). */
-        tickHighpassHz: 3000,
+        gain: 0.18,
+        /** The sharp, noisy clack at the start of each clink: loudness, 0 to 1, and time to die away. */
+        tickGain: 0.6,
+        tickSeconds: 0.012,
+        /** Only noise above this is heard in the clack, Hz (a high-pass filter). */
+        tickHighpassHz: 4000,
       },
       /** Dropping into the pocket. */
       pocket: {
