@@ -94,28 +94,41 @@ export const KEY_CONFIG = {
       /** Only noise above this is heard in a crackle, Hz (a high-pass filter). */
       highpassHz: 2000,
     },
-    /** The short burst of broken noise as each glitch starts. */
+    /**
+     * As each glitch starts, the buzz briefly crossfades to a different, lower machine hum full of
+     * stuttering static, then back.
+     */
     glitch: {
-      /** Loudness, as a share of the buzz's loudness at the same distance. */
-      gain: 0.5,
-      /** How long it lasts, seconds. */
-      durationSeconds: 0.12,
-      /** How often the noise jumps to a new random sound, seconds. */
-      stepSeconds: 0.03,
-      /** Lowest and highest centre of the band of noise it jumps between, Hz. */
-      minBandHz: 300,
-      maxBandHz: 6000,
-      /** Narrowness of that band (filter Q). */
-      bandQ: 3,
-      /** Lowest and highest pitch of the bleeping tone under the noise, Hz. */
-      minToneHz: 180,
-      maxToneHz: 1800,
-      /** Loudness of the tone, as a share of the noise, 0 to 1. */
-      toneGain: 0.35,
-      /** Chance at each jump that it drops out to silence, 0 to 1. */
-      dropoutChance: 0.25,
-      /** Harshness of the distortion it goes through. */
-      distortion: 30,
+      /** Loudness of the other hum, as a share of the buzz's loudness at the same distance. */
+      gain: 0.6,
+      /** Time to fade across each way, seconds. */
+      fadeSeconds: 0.05,
+      /** Time the other hum holds between the fades, seconds. */
+      holdSeconds: 0.12,
+      /** The machine hum: a low sawtooth and an overtone, dulled. */
+      hum: {
+        hz: 74,
+        /** The overtone's pitch, as a multiple of hz (slightly off a whole number, to beat). */
+        overtoneRatio: 2.02,
+        /** The overtone's loudness, as a share of the hum's. */
+        overtoneGain: 0.5,
+        /** Loudness of the hum, 0 to 1. */
+        gain: 0.2,
+        /** Cuts the hum's harsh top above this, Hz (a low-pass filter). */
+        lowpassHz: 900,
+      },
+      /** Static over the hum, stuttering on and off. */
+      static: {
+        /** Loudness, 0 to 1. */
+        gain: 0.3,
+        /** Centre and narrowness (filter Q) of its band of noise. */
+        bandHz: 2200,
+        bandQ: 0.8,
+        /** How fast it stutters, times a second. */
+        stutterHz: 31,
+        /** How deeply it stutters, 0 (steady) to 1 (fully off and on). */
+        stutterDepth: 0.7,
+      },
     },
   },
 };

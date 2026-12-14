@@ -1,5 +1,5 @@
 import { KEY_CONFIG } from '../config/key';
-import { makeDistortionCurve, TIME_CONSTANTS_TO_SILENCE } from './creatureSounds';
+import { TIME_CONSTANTS_TO_SILENCE } from './creatureSounds';
 
 /**
  * The sounds of the object hiding the key, generated with the Web Audio API (design decision 27):
@@ -16,7 +16,10 @@ export class KeySounds {
   private level: GainNode | undefined;
   /** Envelope of the crackles: kicked up and left to die away. */
   private crackle: GainNode | undefined;
-  private distortionCurve: Float32Array<ArrayBuffer> | undefined;
+  /** The buzz, hiss and crackles: faded out while the object glitches. */
+  private normal: GainNode | undefined;
+  /** The other, staticky machine hum: faded in while the object glitches. */
+  private other: GainNode | undefined;
 
   /** Connect to `context` the first time it is available, and start the (silent) buzz. */
   attach(context: AudioContext) {
@@ -35,6 +38,11 @@ export class KeySounds {
     this.level = context.createGain();
     this.level.gain.value = 0;
     this.level.connect(context.destination);
+    this.normal = context.createGain();
+    this.normal.connect(this.level);
+    this.other = context.createGain();
+    this.other.gain.value = 0;
+    this.other.connect(this.level);
 
     // The buzz: a harsh sawtooth with its boomy bottom cut off, and a soft hiss.
     const buzzFilter = context.createBiquadFilter();
@@ -42,7 +50,7 @@ export class KeySounds {
     buzzFilter.frequency.value = sound.buzz.highpassHz;
     const buzzLevel = context.createGain();
     buzzLevel.gain.value = sound.buzz.gain;
-    buzzFilter.connect(buzzLevel).connect(this.level);
+    buzzFilter.connect(buzzLevel).connect(this.normal);
     const buzz = context.createOscillator();
     buzz.type = 'sawtooth';
     buzz.frequency.value = sound.buzz.hz;
@@ -52,7 +60,7 @@ export class KeySounds {
     const hiss = this.loopedNoise(context);
     const hissLevel = context.createGain();
     hissLevel.gain.value = sound.buzz.hissGain;
-    hiss.connect(hissLevel).connect(this.level);
+    hiss.connect(hissLevel).connect(this.normal);
 
     // The crackles: high noise whose loudness is kicked up now and then (see update).
     const crackleFilter = context.createBiquadFilter();
@@ -60,7 +68,50 @@ export class KeySounds {
     crackleFilter.frequency.value = sound.crackle.highpassHz;
     this.crackle = context.createGain();
     this.crackle.gain.value = 0;
-    this.loopedNoise(context).connect(crackleFilter).connect(this.crackle).connect(this.level);
+    this.loopedNoise(context).connect(crackleFilter).connect(this.crackle).connect(this.normal);
+
+    this.buildOtherHum(context, this.other);
+  }
+
+  /** The machine hum and stuttering static the buzz crossfades to as the object glitches. */
+  private buildOtherHum(context: AudioContext, out: GainNode) {
+    const { hum, static: noise } = KEY_CONFIG.sound.glitch;
+    const humFilter = context.createBiquadFilter();
+    humFilter.type = 'lowpass';
+    humFilter.frequency.value = hum.lowpassHz;
+    const humLevel = context.createGain();
+    humLevel.gain.value = hum.gain;
+    humFilter.connect(humLevel).connect(out);
+    for (const [ratio, level] of [
+      [1, 1],
+      [hum.overtoneRatio, hum.overtoneGain],
+    ]) {
+      const osc = context.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.value = hum.hz * ratio;
+      const oscLevel = context.createGain();
+      oscLevel.gain.value = level;
+      osc.connect(oscLevel).connect(humFilter);
+      osc.start();
+    }
+
+    // Static, its loudness swung on and off by a fast square wave.
+    const band = context.createBiquadFilter();
+    band.type = 'bandpass';
+    band.frequency.value = noise.bandHz;
+    band.Q.value = noise.bandQ;
+    const stutter = context.createGain();
+    stutter.gain.value = 1 - noise.stutterDepth / 2;
+    const swing = context.createOscillator();
+    swing.type = 'square';
+    swing.frequency.value = noise.stutterHz;
+    const swingDepth = context.createGain();
+    swingDepth.gain.value = noise.stutterDepth / 2;
+    swing.connect(swingDepth).connect(stutter.gain);
+    swing.start();
+    const staticLevel = context.createGain();
+    staticLevel.gain.value = noise.gain;
+    this.loopedNoise(context).connect(band).connect(stutter).connect(staticLevel).connect(out);
   }
 
   /**
@@ -86,47 +137,28 @@ export class KeySounds {
     }
   }
 
-  /** The burst of broken noise as the object glitches (heard by the same rule as the buzz). */
+  /**
+   * As the object glitches: the buzz briefly crossfades to the other, staticky machine hum, then
+   * back (heard by the same rule as the buzz).
+   */
   glitch() {
     const ctx = this.context;
-    if (!ctx || !this.level || !this.noise) return;
-    const settings = KEY_CONFIG.sound.glitch;
+    if (!ctx || !this.normal || !this.other) return;
+    const { gain, fadeSeconds, holdSeconds } = KEY_CONFIG.sound.glitch;
     const now = ctx.currentTime;
-    const end = now + settings.durationSeconds;
-    const between = (low: number, high: number) => low * (high / low) ** Math.random();
-
-    // Noise and tone -> gate -> distortion -> out, jumping to a new random sound every step.
-    const out = ctx.createGain();
-    out.gain.value = settings.gain;
-    out.connect(this.level);
-    const shaper = ctx.createWaveShaper();
-    shaper.curve = this.distortionCurve ??= makeDistortionCurve(settings.distortion);
-    shaper.connect(out);
-    const gate = ctx.createGain();
-    gate.connect(shaper);
-
-    const band = ctx.createBiquadFilter();
-    band.type = 'bandpass';
-    band.Q.value = settings.bandQ;
-    band.connect(gate);
-    const noise = this.loopedNoise(ctx, now, end);
-    noise.connect(band);
-
-    const toneLevel = ctx.createGain();
-    toneLevel.gain.value = settings.toneGain;
-    toneLevel.connect(gate);
-    const tone = ctx.createOscillator();
-    tone.type = 'square';
-    tone.connect(toneLevel);
-    tone.start(now);
-    tone.stop(end);
-
-    for (let at = now; at < end; at += settings.stepSeconds) {
-      band.frequency.setValueAtTime(between(settings.minBandHz, settings.maxBandHz), at);
-      tone.frequency.setValueAtTime(between(settings.minToneHz, settings.maxToneHz), at);
-      gate.gain.setValueAtTime(Math.random() < settings.dropoutChance ? 0 : 1, at);
+    const faded = now + fadeSeconds;
+    const back = faded + holdSeconds;
+    const end = back + fadeSeconds;
+    for (const [param, from, to] of [
+      [this.normal.gain, 1, 0],
+      [this.other.gain, 0, gain],
+    ] as const) {
+      param.cancelScheduledValues(now);
+      param.setValueAtTime(from, now);
+      param.linearRampToValueAtTime(to, faded);
+      param.setValueAtTime(to, back);
+      param.linearRampToValueAtTime(from, end);
     }
-    gate.gain.setValueAtTime(0, end);
   }
 
   /** Looping noise, from a random point in it, playing from `start` (now) until `stop` if given. */

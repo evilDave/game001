@@ -168,7 +168,7 @@ export const TUNABLES: Tunable[] = [
   {
     id: 'key.glitchVolume',
     section: 'Key',
-    label: 'Glitch sound loudness',
+    label: 'Glitch hum loudness (share of buzz)',
     units: '',
     min: 0,
     max: 3,
