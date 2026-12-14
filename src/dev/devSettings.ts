@@ -204,7 +204,7 @@ export const TUNABLES: Tunable[] = [
     label: 'Hiss loudness (share of overall)',
     units: '',
     min: 0,
-    max: 0.3,
+    max: 1,
     step: 0.005,
     target: KEY_CONFIG.sound.hiss,
     key: 'gain',

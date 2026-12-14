@@ -91,10 +91,21 @@ export const KEY_CONFIG = {
     },
     /** A soft hiss of static: heard in the corridors next to the key's room. */
     hiss: {
-      /** Loudness, as a share of volume, 0 to 1. */
-      gain: 0.02,
+      /** Loudness, as a share of volume, 0 to 1 (the band filter takes much of it away). */
+      gain: 0.25,
       /** Furthest away it can be heard, metres of walking (the route, not through walls). */
       rangeMetres: 15,
+      /**
+       * Its own falloff power (see falloffPower): 1 grows steadily louder all the way in, so it
+       * is clear when the player is getting closer.
+       */
+      falloffPower: 1,
+      /**
+       * Only noise in a high band is heard, so it stands apart from the room's low hum: centre,
+       * Hz, and narrowness (filter Q).
+       */
+      bandHz: 4500,
+      bandQ: 0.9,
     },
     /**
      * As each glitch starts, the buzz briefly crossfades to a different, lower machine hum full of

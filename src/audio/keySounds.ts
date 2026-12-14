@@ -16,9 +16,9 @@ export interface KeyHearing {
 }
 
 /** Loudness, 0 to 1, of a part of the sound `distance` away that carries `range`. */
-function falloff(distance: number, range: number): number {
+function falloff(distance: number, range: number, power = KEY_CONFIG.sound.falloffPower): number {
   const left = Math.max(0, 1 - distance / range);
-  return left ** KEY_CONFIG.sound.falloffPower;
+  return left ** power;
 }
 
 /**
@@ -102,7 +102,15 @@ export class KeySounds {
     hissShare.gain.value = sound.hiss.gain;
     this.hissShare = hissShare;
     this.hissLevel = silent();
-    this.loopedNoise(context).connect(hissShare).connect(this.hissLevel).connect(this.normal);
+    const hissBand = context.createBiquadFilter();
+    hissBand.type = 'bandpass';
+    hissBand.frequency.value = sound.hiss.bandHz;
+    hissBand.Q.value = sound.hiss.bandQ;
+    this.loopedNoise(context)
+      .connect(hissBand)
+      .connect(hissShare)
+      .connect(this.hissLevel)
+      .connect(this.normal);
 
     // The glitch's hum, silent until a glitch.
     this.other = silent();
@@ -160,7 +168,9 @@ export class KeySounds {
     const now = ctx.currentTime;
     const { present, walkingMetres, straightMetres, clearView } = hearing;
     const buzz = present ? falloff(walkingMetres, sound.buzz.rangeMetres) : 0;
-    const hiss = present ? falloff(walkingMetres, sound.hiss.rangeMetres) : 0;
+    const hiss = present
+      ? falloff(walkingMetres, sound.hiss.rangeMetres, sound.hiss.falloffPower)
+      : 0;
     const glitch = present && clearView ? falloff(straightMetres, sound.glitch.rangeMetres) : 0;
     this.glitchAudible = glitch > 0;
     // Read every time, so tuning in the dev menu is heard at once.
