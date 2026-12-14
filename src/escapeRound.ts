@@ -156,7 +156,7 @@ export class EscapeRound {
   private end() {
     this.finished = true;
     this.keyGlitch.stop();
-    this.keySounds.update(0, false, Infinity, false);
+    this.keySounds.update(false, Infinity, false);
     this.hud.reset();
     this.minimap.setLargeOpen(false);
   }
@@ -167,13 +167,13 @@ export class EscapeRound {
     const present = key !== undefined && !this.hasKey;
     const glitched = this.keyGlitch.update(dt, this.camera);
     if (!present || !this.level) {
-      this.keySounds.update(dt, false, Infinity, false);
+      this.keySounds.update(false, Infinity, false);
       return;
     }
     const player = this.player.position;
     const distance = Math.hypot(player.x - key.x, player.z - key.z);
     const clearView = hasLineOfSight(this.level, player, key);
-    this.keySounds.update(dt, true, distance, clearView);
+    this.keySounds.update(true, distance, clearView);
     if (glitched) this.keySounds.glitch();
   }
 

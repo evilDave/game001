@@ -1,9 +1,8 @@
 import { KEY_CONFIG } from '../config/key';
-import { TIME_CONSTANTS_TO_SILENCE } from './creatureSounds';
 
 /**
  * The sounds of the object hiding the key, generated with the Web Audio API (design decision 27):
- * a constant electrical buzz with crackling static, and a burst of broken noise each time it
+ * a faint, constant electrical buzz with a soft hiss, and a burst of broken noise each time it
  * glitches. Both are heard only while nothing stands between it and the player (whichever way
  * they face), and louder the closer they are.
  *
@@ -14,9 +13,7 @@ export class KeySounds {
   private noise: AudioBuffer | undefined;
   /** Loudness for distance and sight; everything goes through it. */
   private level: GainNode | undefined;
-  /** Envelope of the crackles: kicked up and left to die away. */
-  private crackle: GainNode | undefined;
-  /** The buzz, hiss and crackles: faded out while the object glitches. */
+  /** The buzz and hiss: faded out while the object glitches. */
   private normal: GainNode | undefined;
   /** The other, staticky machine hum: faded in while the object glitches. */
   private other: GainNode | undefined;
@@ -61,14 +58,6 @@ export class KeySounds {
     const hissLevel = context.createGain();
     hissLevel.gain.value = sound.buzz.hissGain;
     hiss.connect(hissLevel).connect(this.normal);
-
-    // The crackles: high noise whose loudness is kicked up now and then (see update).
-    const crackleFilter = context.createBiquadFilter();
-    crackleFilter.type = 'highpass';
-    crackleFilter.frequency.value = sound.crackle.highpassHz;
-    this.crackle = context.createGain();
-    this.crackle.gain.value = 0;
-    this.loopedNoise(context).connect(crackleFilter).connect(this.crackle).connect(this.normal);
 
     this.buildOtherHum(context, this.other);
   }
@@ -115,26 +104,17 @@ export class KeySounds {
   }
 
   /**
-   * Advance by dt seconds. present says whether the key's object is still there, distanceMetres
+   * Follow the player. present says whether the key's object is still there, distanceMetres
    * is the straight-line distance to it and clearView whether nothing stands in between.
    */
-  update(dt: number, present: boolean, distanceMetres: number, clearView: boolean) {
+  update(present: boolean, distanceMetres: number, clearView: boolean) {
     const ctx = this.context;
-    if (!ctx || !this.level || !this.crackle) return;
+    if (!ctx || !this.level) return;
     const { sound } = KEY_CONFIG;
     const now = ctx.currentTime;
     const left = Math.max(0, 1 - distanceMetres / sound.hearingRangeMetres);
     const loudness = present && clearView ? sound.volume * left ** sound.falloffPower : 0;
     this.level.gain.setTargetAtTime(loudness, now, sound.smoothingSeconds);
-
-    if (Math.random() < sound.crackle.perSecond * dt) {
-      this.crackle.gain.setValueAtTime(Math.random() * sound.crackle.gain, now);
-      this.crackle.gain.setTargetAtTime(
-        0,
-        now,
-        sound.crackle.decaySeconds / TIME_CONSTANTS_TO_SILENCE,
-      );
-    }
   }
 
   /**
@@ -161,13 +141,12 @@ export class KeySounds {
     }
   }
 
-  /** Looping noise, from a random point in it, playing from `start` (now) until `stop` if given. */
-  private loopedNoise(ctx: AudioContext, start?: number, stop?: number): AudioBufferSourceNode {
+  /** Looping noise, playing from now, from a random point in it. */
+  private loopedNoise(ctx: AudioContext): AudioBufferSourceNode {
     const source = ctx.createBufferSource();
     source.buffer = this.noise ?? null;
     source.loop = true;
-    source.start(start ?? ctx.currentTime, Math.random() * (this.noise?.duration ?? 0));
-    if (stop !== undefined) source.stop(stop);
+    source.start(ctx.currentTime, Math.random() * (this.noise?.duration ?? 0));
     return source;
   }
 }

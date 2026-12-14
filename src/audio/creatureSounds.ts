@@ -9,7 +9,7 @@ type TapSettings = {
 };
 
 /** Time constants an exponential fade takes to fall to about 2% (e^-4): close enough to silence. */
-export const TIME_CONSTANTS_TO_SILENCE = 4;
+const TIME_CONSTANTS_TO_SILENCE = 4;
 
 /** Points in the distortion's shaping curve. */
 const DISTORTION_CURVE_POINTS = 1024;
@@ -223,7 +223,7 @@ export class CreatureSounds {
 }
 
 /** A soft-clipping curve for a WaveShaper: higher amount is harsher. */
-export function makeDistortionCurve(amount: number): Float32Array<ArrayBuffer> {
+function makeDistortionCurve(amount: number): Float32Array<ArrayBuffer> {
   const curve = new Float32Array(DISTORTION_CURVE_POINTS);
   for (let i = 0; i < DISTORTION_CURVE_POINTS; i++) {
     const x = (i * 2) / (DISTORTION_CURVE_POINTS - 1) - 1;
