@@ -39,6 +39,11 @@ export const GAME_CONFIG = {
     escaped: 'Well done, you escaped in {time}.',
     /** The end screen when the creature catches the player. */
     caught: 'It caught you.',
+    /** The start screen's buttons: play the normal game, or without the creature. */
+    play: 'Play',
+    playWithout: 'Play without the creature',
+    /** The end screen's buttons, the same choice for the next round. */
     playAgain: 'Play again',
+    playAgainWithout: 'Play again without the creature',
   },
 };

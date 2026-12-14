@@ -57,6 +57,8 @@ export class EscapeRound {
   private intoLight: IntoTheLight | undefined;
   private hasKey = false;
   private finished = false;
+  /** Whether the creature is in this round: the player can choose to play without it. */
+  private withCreature = true;
   private elapsedSeconds = 0;
 
   constructor(
@@ -114,6 +116,11 @@ export class EscapeRound {
     this.sounds.reset(this.creature.metresWalked);
   }
 
+  /** Play this round with the creature, or without it (it is hidden and harmless). */
+  setWithCreature(withCreature: boolean) {
+    this.withCreature = withCreature;
+  }
+
   /** Advance by dt seconds. */
   update(dt: number) {
     if (this.intoLight && this.door) {
@@ -126,8 +133,8 @@ export class EscapeRound {
     }
     if (this.finished) return;
     const active = this.player.isActive;
-    // The creature can be taken out of the game from the dev menu.
-    const creatureOn = dev.creature;
+    // The creature can be left out by the player's choice, or taken out from the dev menu.
+    const creatureOn = this.withCreature && dev.creature;
     this.creature.setVisible(creatureOn);
     if (active && !creatureOn) {
       this.elapsedSeconds += dt;

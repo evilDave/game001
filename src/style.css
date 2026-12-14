@@ -67,8 +67,16 @@ body {
   pointer-events: none;
 }
 
-#play-again {
-  margin-top: 1.2em;
+/* The choice of playing with or without the creature, on the start and end screens. */
+.play-choice {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.8em;
+  margin: 1.2em 0;
+}
+
+.play-button {
   padding: 0.5em 1.4em;
   font: inherit;
   font-size: 1.1rem;
@@ -79,7 +87,7 @@ body {
   cursor: pointer;
 }
 
-#play-again:hover {
+.play-button:hover {
   background: rgba(255, 255, 255, 0.18);
 }
 

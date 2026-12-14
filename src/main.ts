@@ -36,8 +36,14 @@ const overlay = document.getElementById('overlay') as HTMLElement;
 const enterTitle = document.getElementById('enter-title') as HTMLElement;
 const endScreen = document.getElementById('end-screen') as HTMLElement;
 const endText = document.getElementById('end-text') as HTMLElement;
-const playAgain = document.getElementById('play-again') as HTMLButtonElement;
-playAgain.textContent = GAME_CONFIG.text.playAgain;
+const playChoice = document.getElementById('play-choice') as HTMLElement;
+/** The start and end screens' buttons, each starting a round with or without the creature. */
+const playButtons: [id: string, label: string, again: boolean, withCreature: boolean][] = [
+  ['play', GAME_CONFIG.text.play, false, true],
+  ['play-without', GAME_CONFIG.text.playWithout, false, false],
+  ['play-again', GAME_CONFIG.text.playAgain, true, true],
+  ['play-again-without', GAME_CONFIG.text.playAgainWithout, true, false],
+];
 
 // Touch controls are offered on any touch screen; phones and tablets (touch first) are told to
 // tap, devices with both a mouse and a touch screen may do either.
@@ -85,6 +91,11 @@ function formatTime(seconds: number): string {
 }
 
 let roundOver = false;
+/**
+ * True once the player has started this round with one of the play buttons: from then on the
+ * start screen is the pause screen, without the buttons, and a click anywhere resumes.
+ */
+let started = false;
 /** True while the player is being pulled into the light and its tune is playing. */
 let escaping = false;
 const hud = new Hud(() => round.interact());
@@ -140,6 +151,8 @@ function newRound() {
   player.reset(spawnOf(level));
   setWhite(0);
   round.start(level, built, random);
+  started = false;
+  refresh();
 }
 newRound();
 
@@ -147,6 +160,7 @@ newRound();
 function refresh() {
   const active = player.isActive;
   overlay.hidden = active || roundOver || escaping;
+  playChoice.hidden = started;
   if (active) hum.start();
   else if (!escaping) hum.pause();
   // The creature's and the key's sounds play through the hum's audio, so they pause with it.
@@ -189,7 +203,17 @@ function enterGame() {
   hum.start();
   refresh();
 }
-overlay.addEventListener('click', enterGame);
+// Before a round starts only the play buttons start it; once started, a click anywhere resumes.
+overlay.addEventListener('click', () => {
+  if (started) enterGame();
+});
+
+/** Start the round, with or without the creature. */
+function play(withCreature: boolean) {
+  round.setWithCreature(withCreature);
+  started = true;
+  enterGame();
+}
 
 const devMenu = new DevMenu({ newRound, glitchKey: () => round.glitchKey() });
 // Quick taps on the title by touch show or hide the dev button: each tap waits a moment for
@@ -208,15 +232,22 @@ enterTitle.addEventListener('click', (e) => {
   }
   titleTapTimer = setTimeout(() => {
     titleTaps = 0;
-    enterGame();
+    if (started) enterGame();
   }, DEV_CONFIG.titleTapWaitSeconds * 1000);
 });
-playAgain.addEventListener('click', () => {
-  roundOver = false;
-  endScreen.hidden = true;
-  newRound();
-  enterGame();
-});
+for (const [id, label, again, withCreature] of playButtons) {
+  const button = document.getElementById(id) as HTMLButtonElement;
+  button.textContent = label;
+  button.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (again) {
+      roundOver = false;
+      endScreen.hidden = true;
+      newRound();
+    }
+    play(withCreature);
+  });
+}
 document.addEventListener('pointerlockchange', refresh);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) leaveTouchPlay();
