@@ -26,7 +26,12 @@ export class ExitDoor {
   /** The dimmer copy seen through walls. */
   private readonly ghost: Mesh;
   private readonly ghostMaterial: StandardMaterial;
-  private readonly center: Vector3;
+  /** The middle of the crack (world space). */
+  readonly center: Vector3;
+  /** Which way the wall faces, out from it into the room (unit length, level). */
+  readonly normal: Vector3;
+  /** How wide it has opened, metres (0 while it is only a crack). */
+  private openMetres = 0;
   /** How visible the copy seen through walls is now, 0 to 1. */
   private ghostAmount = 0;
 
@@ -36,6 +41,7 @@ export class ExitDoor {
     face: WallFace,
     private readonly walls: Mesh[],
   ) {
+    this.normal = face.normal.clone();
     this.floorPosition = face.floorCenter.add(face.normal.scale(theme.wallGapMetres / 2));
     this.center = this.floorPosition.add(new Vector3(0, theme.heightMetres / 2, 0));
 
@@ -76,6 +82,11 @@ export class ExitDoor {
     return slab;
   }
 
+  /** Open the crack to `metres` wide (as the player is pulled into it). */
+  open(metres: number) {
+    this.openMetres = metres;
+  }
+
   /** Advance by dt seconds: show the copy while walls hide the crack, and keep both visible. */
   update(dt: number, camera: Camera) {
     const eye = camera.globalPosition;
@@ -100,6 +111,7 @@ export class ExitDoor {
     const widen = Math.max(
       1,
       this.theme.minWidthPixels / (this.theme.widthMetres * pixelsPerMetre),
+      this.openMetres / this.theme.widthMetres,
     );
     this.crack.scaling.x = widen;
     this.ghost.scaling.x = widen;

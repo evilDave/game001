@@ -23,6 +23,8 @@ export class PlayerController {
   private touchActive = false;
   /** Walking direction from the touch joystick: each -1 to 1. */
   private moveInput = { forward: 0, strafe: 0 };
+  /** True while something else moves the camera (being pulled into the light): no walking. */
+  private held = false;
 
   constructor(
     scene: Scene,
@@ -57,7 +59,13 @@ export class PlayerController {
     this.pitch = 0;
     this.keys.clear();
     this.moveInput = { forward: 0, strafe: 0 };
+    this.held = false;
     this.syncCamera();
+  }
+
+  /** Hand the camera over to something else: no walking or looking until reset. */
+  hold() {
+    this.held = true;
   }
 
   /** Start or stop playing with touch controls. */
@@ -76,7 +84,7 @@ export class PlayerController {
 
   /** Turn and look up or down by a movement of dx, dy pixels, at degrees of turn per pixel. */
   look(dxPixels: number, dyPixels: number, degreesPerPixel: number) {
-    if (!this.isActive) return;
+    if (!this.isActive || this.held) return;
     const sensitivity = Tools.ToRadians(degreesPerPixel);
     const maxPitch = Tools.ToRadians(PLAYER_CONFIG.maxPitchDegrees);
     this.yaw += dxPixels * sensitivity;
@@ -101,6 +109,7 @@ export class PlayerController {
 
   /** Advance the player by dt seconds. */
   update(dt: number) {
+    if (this.held) return;
     if (this.isActive) {
       const forward =
         this.axis(CONTROLS_CONFIG.forward, CONTROLS_CONFIG.back) + this.moveInput.forward;

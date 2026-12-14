@@ -1,5 +1,5 @@
 import type { Scene } from '@babylonjs/core/scene';
-import type { Camera } from '@babylonjs/core/Cameras/camera';
+import type { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 // Side effect: lets the scene pick meshes along a ray.
 import '@babylonjs/core/Culling/ray';
@@ -13,6 +13,7 @@ import type { Random } from './random';
 import type { LevelTheme } from './config/theme';
 import type { Hud } from './hud';
 import { ExitDoor } from './exitDoor';
+import { IntoTheLight } from './intoTheLight';
 import type { Minimap } from './minimap';
 import { Creature } from './creature';
 import { CREATURE_CONFIG } from './config/creature';
@@ -34,7 +35,7 @@ const NOTHING_TO_HEAR: KeyHearing = {
 /**
  * One round of the game: office objects are scattered over the floor, and one of them, which
  * looks like the rest but now and then glitches and buzzes with static, is secretly the key. Looking closer at it takes the key, and a crack of
- * light appears on a random wall. Walking into the light escapes; being caught by the creature
+ * light appears on a random wall. Walking into the light escapes (it pulls the player in); being caught by the creature
  * that roams the maze loses. The clock runs only while the
  * player is in the game. Each round is played on a freshly generated level.
  */
@@ -52,6 +53,8 @@ export class EscapeRound {
   /** How far it is to walk to the key's object from each floor cell, metres (for its sounds). */
   private keyWalking = new Float64Array(0);
   private door: ExitDoor | undefined;
+  /** Being pulled into the light, once the player has reached it. */
+  private intoLight: IntoTheLight | undefined;
   private hasKey = false;
   private finished = false;
   private elapsedSeconds = 0;
@@ -59,13 +62,15 @@ export class EscapeRound {
   constructor(
     private readonly scene: Scene,
     theme: LevelTheme,
-    private readonly camera: Camera,
+    private readonly camera: FreeCamera,
     private readonly player: PlayerController,
     private readonly hud: Hud,
     private readonly minimap: Minimap,
     private readonly sounds: CreatureSounds,
     private readonly keySounds: KeySounds,
-    /** Called once, when the player escapes, with the time taken in seconds. */
+    /** Called once, when the player reaches the light and starts being pulled into it. */
+    private readonly onEscaping: () => void,
+    /** Called once, when the player has gone into the light, with the time taken in seconds. */
     private readonly onEscape: (seconds: number) => void,
     /** Called once, when the creature catches the player, with the time taken in seconds. */
     private readonly onCaught: (seconds: number) => void,
@@ -88,6 +93,7 @@ export class EscapeRound {
     for (const prop of this.props) prop.mesh.dispose();
     this.door?.dispose();
     this.door = undefined;
+    this.intoLight = undefined;
     this.props = [];
     this.propOfMesh.clear();
     this.hasKey = false;
@@ -110,6 +116,14 @@ export class EscapeRound {
 
   /** Advance by dt seconds. */
   update(dt: number) {
+    if (this.intoLight && this.door) {
+      this.door.update(dt, this.camera);
+      if (this.intoLight.update(dt)) {
+        this.intoLight = undefined;
+        this.onEscape(this.elapsedSeconds);
+      }
+      return;
+    }
     if (this.finished) return;
     const active = this.player.isActive;
     // The creature can be taken out of the game from the dev menu.
@@ -147,8 +161,12 @@ export class EscapeRound {
       const dx = x - this.door.floorPosition.x;
       const dz = z - this.door.floorPosition.z;
       if (Math.hypot(dx, dz) < GAME_CONFIG.exitReachMetres) {
+        // Won: the clock and the creature stop, its sounds fade, and the light pulls them in.
         this.end();
-        this.onEscape(this.elapsedSeconds);
+        this.sounds.update(dt, Infinity, false, this.creature.metresWalked, false);
+        this.player.hold();
+        this.intoLight = new IntoTheLight(this.camera, this.door);
+        this.onEscaping();
         return;
       }
     }

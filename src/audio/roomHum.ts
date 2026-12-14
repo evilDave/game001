@@ -9,6 +9,8 @@ import type { HumTheme } from '../config/theme';
  */
 export class RoomHum {
   private context: AudioContext | null = null;
+  /** Fades everything out (see fadeOut) and back in. */
+  private fade: GainNode | null = null;
 
   constructor(private readonly theme: HumTheme) {}
 
@@ -17,10 +19,12 @@ export class RoomHum {
     return this.context;
   }
 
-  /** Start the hum, or resume it if paused. */
+  /** Start the hum, or resume it if paused (at full volume again, if it was faded out). */
   start() {
     if (this.context) {
       void this.context.resume();
+      this.fade?.gain.cancelScheduledValues(this.context.currentTime);
+      this.fade?.gain.setValueAtTime(1, this.context.currentTime);
       return;
     }
     this.context = new AudioContext();
@@ -31,11 +35,21 @@ export class RoomHum {
     void this.context?.suspend();
   }
 
+  /** Fade the hum out over `seconds` (until the next start). */
+  fadeOut(seconds: number) {
+    const ctx = this.context;
+    if (!ctx || !this.fade) return;
+    this.fade.gain.cancelScheduledValues(ctx.currentTime);
+    this.fade.gain.setValueAtTime(this.fade.gain.value, ctx.currentTime);
+    this.fade.gain.linearRampToValueAtTime(0, ctx.currentTime + seconds);
+  }
+
   private build(ctx: AudioContext) {
     const { theme } = this;
     const master = ctx.createGain();
     master.gain.value = theme.volume;
-    master.connect(ctx.destination);
+    this.fade = ctx.createGain();
+    master.connect(this.fade).connect(ctx.destination);
 
     // The mains hum itself: a low sine.
     this.tone(ctx, 'sine', theme.mainsHz, theme.mainsGain, master);

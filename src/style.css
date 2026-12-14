@@ -58,6 +58,15 @@ body {
   cursor: default;
 }
 
+/* The white that fills the screen as the player goes into the light (opacity set in code). */
+#into-light {
+  position: fixed;
+  inset: 0;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+}
+
 #play-again {
   margin-top: 1.2em;
   padding: 0.5em 1.4em;

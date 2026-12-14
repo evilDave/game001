@@ -16,6 +16,9 @@ import { PlayerController } from './player';
 import { RoomHum } from './audio/roomHum';
 import { CreatureSounds } from './audio/creatureSounds';
 import { KeySounds } from './audio/keySounds';
+import { EscapeTune } from './audio/escapeTune';
+import { ESCAPE_CONFIG } from './config/escape';
+import { setWhite } from './intoTheLight';
 import { CAMERA_CONFIG } from './config/camera';
 import { RENDERING_CONFIG } from './config/rendering';
 import { GAME_CONFIG } from './config/game';
@@ -73,6 +76,7 @@ const player = new PlayerController(scene, camera, canvas, { x: 0, z: 0, yaw: 0 
 const hum = new RoomHum(DEFAULT_THEME.audio.hum);
 const creatureSounds = new CreatureSounds();
 const keySounds = new KeySounds();
+const escapeTune = new EscapeTune();
 
 /** Minutes and seconds, like 3:07. */
 function formatTime(seconds: number): string {
@@ -81,6 +85,8 @@ function formatTime(seconds: number): string {
 }
 
 let roundOver = false;
+/** True while the player is being pulled into the light and its tune is playing. */
+let escaping = false;
 const hud = new Hud(() => round.interact());
 const minimap = new Minimap(player, camera);
 /** Show the end screen with `text`, and leave play. */
@@ -100,10 +106,23 @@ const round = new EscapeRound(
   minimap,
   creatureSounds,
   keySounds,
+  () => {
+    // Into the light: everything else fades out under the tune, which keeps playing (even if
+    // the mouse is released) until its last chord has died away.
+    escaping = true;
+    hum.fadeOut(ESCAPE_CONFIG.tune.worldFadeSeconds);
+    escapeTune.play();
+    setTimeout(() => {
+      escaping = false;
+      refresh();
+    }, escapeTune.lengthSeconds * 1000);
+  },
   (seconds) => {
-    // Walking through the light takes the player back to where they started.
+    // Gone through the light: back to where they started, behind the win screen, as the
+    // white fades away.
     player.reset(spawnOf(level));
     endRound(GAME_CONFIG.text.escaped.replace('{time}', formatTime(seconds)));
+    setWhite(0, ESCAPE_CONFIG.white.fadeOutSeconds);
   },
   () => endRound(GAME_CONFIG.text.caught),
 );
@@ -119,6 +138,7 @@ function newRound() {
   level = parseLevel(mapById(dev.mapId).make(random));
   built = buildLevel(scene, level, materials, random);
   player.reset(spawnOf(level));
+  setWhite(0);
   round.start(level, built, random);
 }
 newRound();
@@ -126,13 +146,14 @@ newRound();
 /** Show the start screen and play the hum to match whether the player is in the game. */
 function refresh() {
   const active = player.isActive;
-  overlay.hidden = active || roundOver;
+  overlay.hidden = active || roundOver || escaping;
   if (active) hum.start();
-  else hum.pause();
+  else if (!escaping) hum.pause();
   // The creature's and the key's sounds play through the hum's audio, so they pause with it.
   if (hum.audioContext) {
     creatureSounds.attach(hum.audioContext);
     keySounds.attach(hum.audioContext);
+    escapeTune.attach(hum.audioContext);
   }
 }
 
