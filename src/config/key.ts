@@ -74,20 +74,27 @@ export const KEY_CONFIG = {
     smoothingSeconds: 0.1,
     /** Length of the random noise the static is cut from, seconds. */
     noiseSeconds: 1,
-    /** The constant, low electrical buzz: heard furthest, through walls. */
+    /**
+     * The constant electrical buzz: heard furthest, through walls. It must stand apart from the
+     * room's own hum of the lights (60 Hz mains and its harmonics, 120 Hz and up), so it is at a
+     * pitch that is no multiple of mains, and throbs slowly instead of holding steady.
+     */
     buzz: {
-      /** Pitch of the buzz, Hz (mains hum is 100 or 120). */
-      hz: 120,
-      /** Loudness of the buzz, as a share of volume, 0 to 1 (barely there). */
-      gain: 0.05,
+      /** Pitch of the buzz, Hz: not a multiple of 50 or 60, so it clashes with the room's hum. */
+      hz: 167,
+      /** Loudness of the buzz, as a share of volume, 0 to 1. */
+      gain: 0.12,
       /** Cuts the buzz's lowest, boomy part below this, Hz (a high-pass filter). */
-      highpassHz: 240,
+      highpassHz: 110,
+      /** The slow throb: times a second, and how deep, 0 (steady) to 1 (fully off and on). */
+      throbHz: 2.3,
+      throbDepth: 0.7,
       /** Furthest away it can be heard, metres of walking (the route, not through walls). */
       rangeMetres: 40,
       /** Brightest it sounds with nothing in the way, Hz (a low-pass filter's cutoff). */
       clearCutoffHz: 6000,
-      /** How dull it sounds behind walls, Hz (a low-pass filter's cutoff). */
-      muffledCutoffHz: 500,
+      /** How dull it sounds behind walls, Hz (a low-pass filter's cutoff; above its pitch). */
+      muffledCutoffHz: 700,
     },
     /** A soft hiss of static: heard in the corridors next to the key's room. */
     hiss: {
@@ -149,68 +156,28 @@ export const KEY_CONFIG = {
       },
     },
     /**
-     * The sound of picking up the key: a quick jingle of metallic clinks, then a soft thud, a
-     * fabric rustle and a last muffled clink as it drops into a pocket. Not tied to distance.
+     * The sound of picking up the key: a single plink, like a small tubular bell struck once,
+     * ringing and dying away. Not tied to distance.
      */
     pickup: {
-      /** Overall loudness, 0 to 1. */
-      volume: 0.5,
-      /** The jingle. */
-      jingle: {
-        /** Clinks in it: keys knocking together, quick and uneven. */
-        clinks: 5,
-        /** Time between clinks, seconds. */
-        spacingSeconds: 0.045,
-        /** Random change in that time from clink to clink, as a share, 0 to 1. */
-        spacingVariation: 0.5,
-        /**
-         * The pitches in a clink, Hz, and their loudness: high and uneven, like small pieces of
-         * metal knocking, not a bell's note.
-         */
-        partials: [
-          { hz: 3100, gain: 1 },
-          { hz: 4700, gain: 0.8 },
-          { hz: 6900, gain: 0.6 },
-          { hz: 8800, gain: 0.45 },
-          { hz: 11200, gain: 0.3 },
-        ],
-        /**
-         * Random change in each pitch, separately, from clink to clink, as a share, 0 to 1: no two
-         * clinks ring the same, so it never settles into a chime.
-         */
-        pitchVariation: 0.1,
-        /** Time a clink takes to die away, seconds (short: a clack, not a ring). */
-        decaySeconds: 0.05,
-        /** Loudness of a clink's ring, 0 to 1. */
-        gain: 0.18,
-        /** The sharp, noisy clack at the start of each clink: loudness, 0 to 1, and time to die away. */
-        tickGain: 0.6,
-        tickSeconds: 0.012,
-        /** Only noise above this is heard in the clack, Hz (a high-pass filter). */
-        tickHighpassHz: 4000,
-      },
-      /** Dropping into the pocket. */
-      pocket: {
-        /** When it starts, after the first clink, seconds. */
-        delaySeconds: 0.24,
-        /** A soft, low thud whose pitch falls. */
-        thud: { startHz: 120, endHz: 55, decaySeconds: 0.1, gain: 0.45 },
-        /** A rustle of fabric: noise in a soft band, rough and dying away. */
-        rustle: {
-          durationSeconds: 0.28,
-          attackSeconds: 0.015,
-          bandHz: 1600,
-          bandQ: 0.6,
-          gain: 0.22,
-          /** How often its loudness roughly jumps, seconds, and by how much, 0 to 1. */
-          roughSeconds: 0.02,
-          roughness: 0.6,
-        },
-        /** A last clink, muffled by the pocket, this long after the thud starts. */
-        lastClinkSeconds: 0.03,
-        /** How dull that clink sounds, Hz (a low-pass filter's cutoff). */
-        muffledCutoffHz: 900,
-      },
+      /** Loudness, 0 to 1. */
+      gain: 0.05,
+      /** Pitch of its lowest partial, Hz. */
+      hz: 620,
+      /** Random change in the pitch each time, as a share, 0 to 1 (all partials move together). */
+      pitchVariation: 0.06,
+      /**
+       * The partials of a struck tube (a tubular bell): pitch as a multiple of hz (uneven, as a
+       * free tube rings, which gives the clang), loudness, and time to die away, seconds (the
+       * higher ones die sooner, leaving the low ring).
+       */
+      partials: [
+        { ratio: 1, gain: 1, decaySeconds: 1.8 },
+        { ratio: 2.756, gain: 0.7, decaySeconds: 1.2 },
+        { ratio: 5.404, gain: 0.45, decaySeconds: 0.7 },
+        { ratio: 8.933, gain: 0.3, decaySeconds: 0.4 },
+        { ratio: 13.344, gain: 0.18, decaySeconds: 0.25 },
+      ],
     },
   },
 };

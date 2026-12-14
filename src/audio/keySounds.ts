@@ -91,10 +91,19 @@ export class KeySounds {
       return gain;
     };
 
-    // The buzz: a harsh sawtooth with its boomy bottom cut off, muffled behind walls.
+    // The buzz: a harsh sawtooth with its boomy bottom cut off, throbbing slowly, muffled
+    // behind walls.
     const buzzFilter = context.createBiquadFilter();
     buzzFilter.type = 'highpass';
     buzzFilter.frequency.value = sound.buzz.highpassHz;
+    const throb = context.createGain();
+    throb.gain.value = 1 - sound.buzz.throbDepth / 2;
+    const throbSwing = context.createOscillator();
+    throbSwing.frequency.value = sound.buzz.throbHz;
+    const throbDepth = context.createGain();
+    throbDepth.gain.value = sound.buzz.throbDepth / 2;
+    throbSwing.connect(throbDepth).connect(throb.gain);
+    throbSwing.start();
     const buzzShare = context.createGain();
     buzzShare.gain.value = sound.buzz.gain;
     this.buzzShare = buzzShare;
@@ -102,7 +111,12 @@ export class KeySounds {
     this.muffle.type = 'lowpass';
     this.muffle.frequency.value = sound.buzz.muffledCutoffHz;
     this.buzzLevel = silent();
-    buzzFilter.connect(buzzShare).connect(this.muffle).connect(this.buzzLevel).connect(this.normal);
+    buzzFilter
+      .connect(throb)
+      .connect(buzzShare)
+      .connect(this.muffle)
+      .connect(this.buzzLevel)
+      .connect(this.normal);
     const buzz = context.createOscillator();
     buzz.type = 'sawtooth';
     buzz.frequency.value = sound.buzz.hz;
@@ -231,90 +245,26 @@ export class KeySounds {
     return { ...this.current, glitchPlaying: now < this.glitchEndsAt };
   }
 
-  /** The sound of picking up the key: a jingle, then it drops into a pocket. */
+  /**
+   * The sound of picking up the key: a single plink, like a small tubular bell struck once, its
+   * uneven partials ringing and dying away, the high ones first.
+   */
   pickup() {
     const ctx = this.context;
     if (!ctx) return;
     const { pickup } = KEY_CONFIG.sound;
-    const { jingle, pocket } = pickup;
     const now = ctx.currentTime;
-    const out = ctx.createGain();
-    out.gain.value = pickup.volume;
-    out.connect(ctx.destination);
-
-    let at = now;
-    for (let i = 0; i < jingle.clinks; i++) {
-      this.clink(ctx, out, at);
-      at += jingle.spacingSeconds * (1 + (Math.random() * 2 - 1) * jingle.spacingVariation);
-    }
-
-    const drop = now + pocket.delaySeconds;
-    // The thud: a low sine whose pitch falls as it dies away.
-    const { thud, rustle } = pocket;
-    const thudOsc = ctx.createOscillator();
-    thudOsc.frequency.setValueAtTime(thud.startHz, drop);
-    thudOsc.frequency.exponentialRampToValueAtTime(thud.endHz, drop + thud.decaySeconds);
-    const thudLevel = ctx.createGain();
-    thudLevel.gain.setValueAtTime(thud.gain, drop);
-    thudLevel.gain.setTargetAtTime(0, drop, thud.decaySeconds / TIME_CONSTANTS_TO_SILENCE);
-    thudOsc.connect(thudLevel).connect(out);
-    thudOsc.start(drop);
-    thudOsc.stop(drop + thud.decaySeconds);
-
-    // The rustle: soft noise, quickly in, roughly dying away.
-    const band = ctx.createBiquadFilter();
-    band.type = 'bandpass';
-    band.frequency.value = rustle.bandHz;
-    band.Q.value = rustle.bandQ;
-    const rustleLevel = ctx.createGain();
-    const end = drop + rustle.durationSeconds;
-    rustleLevel.gain.setValueAtTime(0, drop);
-    rustleLevel.gain.linearRampToValueAtTime(rustle.gain, drop + rustle.attackSeconds);
-    for (let t = drop + rustle.attackSeconds; t < end; t += rustle.roughSeconds) {
-      const left = 1 - (t - drop) / rustle.durationSeconds;
-      const rough = 1 - Math.random() * rustle.roughness;
-      rustleLevel.gain.linearRampToValueAtTime(rustle.gain * left * rough, t);
-    }
-    rustleLevel.gain.linearRampToValueAtTime(0, end);
-    const noise = this.loopedNoise(ctx);
-    noise.stop(end);
-    noise.connect(band).connect(rustleLevel).connect(out);
-
-    // A last clink, muffled inside the pocket.
-    const muffle = ctx.createBiquadFilter();
-    muffle.type = 'lowpass';
-    muffle.frequency.value = pocket.muffledCutoffHz;
-    muffle.connect(out);
-    this.clink(ctx, muffle, drop + pocket.lastClinkSeconds);
-  }
-
-  /** One metallic clink at time `at`: a sharp, noisy clack and a very short, uneven ring. */
-  private clink(ctx: AudioContext, out: AudioNode, at: number) {
-    const { jingle } = KEY_CONFIG.sound.pickup;
-    for (const partial of jingle.partials) {
+    const hz = pickup.hz * (1 + (Math.random() * 2 - 1) * pickup.pitchVariation);
+    for (const partial of pickup.partials) {
       const osc = ctx.createOscillator();
-      osc.frequency.value = partial.hz * (1 + (Math.random() * 2 - 1) * jingle.pitchVariation);
+      osc.frequency.value = hz * partial.ratio;
       const level = ctx.createGain();
-      level.gain.setValueAtTime(jingle.gain * partial.gain, at);
-      level.gain.setTargetAtTime(0, at, jingle.decaySeconds / TIME_CONSTANTS_TO_SILENCE);
-      osc.connect(level).connect(out);
-      osc.start(at);
-      osc.stop(at + jingle.decaySeconds);
+      level.gain.setValueAtTime(pickup.gain * partial.gain, now);
+      level.gain.setTargetAtTime(0, now, partial.decaySeconds / TIME_CONSTANTS_TO_SILENCE);
+      osc.connect(level).connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + partial.decaySeconds);
     }
-    const tick = ctx.createBufferSource();
-    tick.buffer = this.noise ?? null;
-    const high = ctx.createBiquadFilter();
-    high.type = 'highpass';
-    high.frequency.value = jingle.tickHighpassHz;
-    const tickLevel = ctx.createGain();
-    tickLevel.gain.setValueAtTime(jingle.tickGain, at);
-    tickLevel.gain.setTargetAtTime(0, at, jingle.tickSeconds / TIME_CONSTANTS_TO_SILENCE);
-    tick.connect(high).connect(tickLevel).connect(out);
-    tick.start(
-      at,
-      Math.random() * Math.max(0, (this.noise?.duration ?? 0) - jingle.tickSeconds * 4),
-      jingle.tickSeconds * 4,
-    );
   }
 
   /** Looping noise, playing from now, from a random point in it. */
