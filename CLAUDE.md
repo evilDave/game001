@@ -10,6 +10,10 @@ Before every commit, and again before every push, run `npm run lint`, `npm run t
 fails, run `npm run format`. Never push if any check fails: the deploy runs the same checks and
 fails on them.
 
+Git hooks in `.githooks/` (pre-commit and pre-push) run these checks and block the commit or push
+if any fail. `npm install` turns them on (the `prepare` script sets `core.hooksPath`). Do not
+bypass them with `--no-verify`.
+
 ## How we work
 
 ### Reach a shared understanding before building
