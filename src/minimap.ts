@@ -1,4 +1,7 @@
+import type { Camera } from '@babylonjs/core/Cameras/camera';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { MINIMAP_CONFIG } from './config/minimap';
+import { GENERATION_CONFIG } from './config/generation';
 import { CONTROLS_CONFIG } from './config/controls';
 import { CREATURE_CONFIG } from './config/creature';
 import { cellCenter, isFloor, type Level } from './level/level';
@@ -21,9 +24,10 @@ function context(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
 const BORDER_CELLS = 1;
 
 /**
- * The map of what the player has seen. Floor the player has had a clear line of sight to, from
- * wherever they stood, in any direction and at any distance, and the walls next to it, are
- * painted once onto a stored image of the whole level; each frame that image is drawn
+ * The map of what the player has seen. A floor cell is revealed the first time some of it is
+ * actually on screen with nothing in the way, at any distance; it and the walls next to it are
+ * then painted once onto a stored image of the whole level (the cell the player stands on counts
+ * straight away); each frame that image is drawn
  * turned and centred on the player, so the way they face is always up. A small round map sits in
  * the top-left corner; a large one opens over the view with M (or by tapping the small map when
  * playing by touch). Office objects already looked at are marked, and so is the exit once the
@@ -42,11 +46,18 @@ export class Minimap {
   private seen = new Uint8Array(0);
   /** Where the player stood when the map last looked around, metres. */
   private lookedFrom: { x: number; z: number } | undefined;
+  /** Cells not yet seen that are in clear line of sight from lookedFrom: revealed once on screen. */
+  private inSight: number[] = [];
+  /** Points of each of those cells to try on screen, world space, metres. */
+  private readonly samplePoints = new Map<number, Vector3[]>();
   private checkedObjects: { x: number; z: number }[] = [];
   private exit: { x: number; z: number } | undefined;
   private largeOpen = false;
 
-  constructor(private readonly player: PlayerController) {
+  constructor(
+    private readonly player: PlayerController,
+    private readonly camera: Camera,
+  ) {
     const { corner } = MINIMAP_CONFIG;
     document.documentElement.style.setProperty('--minimap-margin', `${corner.marginPx}px`);
 
@@ -62,6 +73,8 @@ export class Minimap {
     this.level = level;
     this.seen = new Uint8Array(level.cols * level.rows);
     this.lookedFrom = undefined;
+    this.inSight = [];
+    this.samplePoints.clear();
     this.checkedObjects = [];
     this.exit = undefined;
     this.setLargeOpen(false);
@@ -98,6 +111,7 @@ export class Minimap {
       this.lookedFrom = player;
       this.lookAround(level, player);
     }
+    this.revealOnScreen(level);
     const creatureCol = Math.floor(creature.x / level.cellSize);
     const creatureRow = level.rows - 1 - Math.floor(creature.z / level.cellSize);
     const creatureShown =
@@ -124,39 +138,31 @@ export class Minimap {
   }
 
   /**
-   * Mark every floor cell the player can see from `from`. Spreads out from the player's cell:
-   * cells already seen are passed through freely; a new cell is marked if any of a few points in
-   * it can be seen, and only then spreads further (whatever can be seen is reached through other
-   * cells that can be seen).
+   * Find every floor cell not yet seen that is in clear line of sight from `from`, in any
+   * direction; revealOnScreen then reveals each one once it is on screen. Spreads out from the
+   * player's cell (which counts as seen at once) through cells already seen or in sight: a cell
+   * counts as in sight if any of a few points in it can be seen.
    */
   private lookAround(level: Level, from: { x: number; z: number }) {
     const { cols } = level;
     const startCol = Math.floor(from.x / level.cellSize);
     const startRow = level.rows - 1 - Math.floor(from.z / level.cellSize);
+    this.inSight = [];
     if (!isFloor(level, startCol, startRow)) return;
-    const inset = (MINIMAP_CONFIG.reveal.samplePointShare * level.cellSize) / 2;
-    const offsets = [
-      [0, 0],
-      [-inset, -inset],
-      [inset, -inset],
-      [-inset, inset],
-      [inset, inset],
-    ];
+    const start = startRow * cols + startCol;
+    if (!this.seen[start]) this.markSeen(level, startCol, startRow);
 
     const visited = new Uint8Array(this.seen.length);
-    const queue = [startRow * cols + startCol];
-    visited[queue[0]] = 1;
+    const queue = [start];
+    visited[start] = 1;
     for (let head = 0; head < queue.length; head++) {
       const index = queue[head];
       const col = index % cols;
       const row = Math.floor(index / cols);
       if (!this.seen[index]) {
-        const centre = cellCenter(level, { col, row });
-        const visible = offsets.some(([dx, dz]) =>
-          hasLineOfSight(level, from, { x: centre.x + dx, z: centre.z + dz }),
-        );
-        if (!visible) continue;
-        this.markSeen(level, col, row);
+        const points = this.cellPoints(level, index);
+        if (!points.some((p) => hasLineOfSight(level, from, { x: p.x, z: p.z }))) continue;
+        this.inSight.push(index);
       }
       for (const [dc, dr] of [
         [1, 0],
@@ -172,6 +178,56 @@ export class Minimap {
         queue.push(next);
       }
     }
+  }
+
+  /** Reveal the cells in sight that are now on screen. */
+  private revealOnScreen(level: Level) {
+    if (this.inSight.length === 0) return;
+    const viewProjection = this.camera.getTransformationMatrix();
+    const view = this.camera.getViewMatrix();
+    const projected = new Vector3();
+    const onScreen = (p: Vector3) => {
+      // Behind the eyes: the projection would flip it onto the screen.
+      if (Vector3.TransformCoordinates(p, view).z <= this.camera.minZ) return false;
+      Vector3.TransformCoordinatesToRef(p, viewProjection, projected);
+      return Math.abs(projected.x) <= 1 && Math.abs(projected.y) <= 1;
+    };
+    this.inSight = this.inSight.filter((index) => {
+      if (this.seen[index]) return false;
+      if (!this.cellPoints(level, index).some(onScreen)) return true;
+      this.markSeen(level, index % level.cols, Math.floor(index / level.cols));
+      return false;
+    });
+  }
+
+  /**
+   * Points of a cell that count for seeing it: its centre and four points around it, on the
+   * floor and at each height in MINIMAP_CONFIG.reveal.sampleHeightShares.
+   */
+  private cellPoints(level: Level, index: number): Vector3[] {
+    let points = this.samplePoints.get(index);
+    if (points) return points;
+    const { reveal } = MINIMAP_CONFIG;
+    const centre = cellCenter(level, {
+      col: index % level.cols,
+      row: Math.floor(index / level.cols),
+    });
+    const inset = (reveal.samplePointShare * level.cellSize) / 2;
+    const offsets = [
+      [0, 0],
+      [-inset, -inset],
+      [inset, -inset],
+      [-inset, inset],
+      [inset, inset],
+    ];
+    points = reveal.sampleHeightShares.flatMap((share) =>
+      offsets.map(
+        ([dx, dz]) =>
+          new Vector3(centre.x + dx, share * GENERATION_CONFIG.ceilingHeightMetres, centre.z + dz),
+      ),
+    );
+    this.samplePoints.set(index, points);
+    return points;
   }
 
   /** Paint a newly seen floor cell, and the walls around it, onto the stored image. */

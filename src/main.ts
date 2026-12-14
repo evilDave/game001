@@ -13,6 +13,7 @@ import { createRandom } from './random';
 import { PlayerController } from './player';
 import { RoomHum } from './audio/roomHum';
 import { CreatureSounds } from './audio/creatureSounds';
+import { KeySounds } from './audio/keySounds';
 import { CAMERA_CONFIG } from './config/camera';
 import { RENDERING_CONFIG } from './config/rendering';
 import { GAME_CONFIG } from './config/game';
@@ -69,6 +70,7 @@ camera.fov = Tools.ToRadians(CAMERA_CONFIG.fieldOfViewDegrees);
 const player = new PlayerController(scene, camera, canvas, { x: 0, z: 0, yaw: 0 });
 const hum = new RoomHum(DEFAULT_THEME.audio.hum);
 const creatureSounds = new CreatureSounds();
+const keySounds = new KeySounds();
 
 /** Minutes and seconds, like 3:07. */
 function formatTime(seconds: number): string {
@@ -78,7 +80,7 @@ function formatTime(seconds: number): string {
 
 let roundOver = false;
 const hud = new Hud(() => round.interact());
-const minimap = new Minimap(player);
+const minimap = new Minimap(player, camera);
 /** Show the end screen with `text`, and leave play. */
 function endRound(text: string) {
   roundOver = true;
@@ -95,6 +97,7 @@ const round = new EscapeRound(
   hud,
   minimap,
   creatureSounds,
+  keySounds,
   (seconds) => {
     // Walking through the light takes the player back to where they started.
     player.reset(spawnOf(level));
@@ -124,8 +127,11 @@ function refresh() {
   overlay.hidden = active || roundOver;
   if (active) hum.start();
   else hum.pause();
-  // The creature's sounds play through the hum's audio, so they pause with it.
-  if (hum.audioContext) creatureSounds.attach(hum.audioContext);
+  // The creature's and the key's sounds play through the hum's audio, so they pause with it.
+  if (hum.audioContext) {
+    creatureSounds.attach(hum.audioContext);
+    keySounds.attach(hum.audioContext);
+  }
 }
 
 /** Stop playing by touch: from the pause button, switching apps, or escaping. */

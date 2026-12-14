@@ -17,10 +17,13 @@ import type { Minimap } from './minimap';
 import { Creature } from './creature';
 import { CREATURE_CONFIG } from './config/creature';
 import type { CreatureSounds } from './audio/creatureSounds';
+import type { KeySounds } from './audio/keySounds';
+import { KeyGlitch } from './keyGlitch';
+import { hasLineOfSight } from './level/sight';
 
 /**
  * One round of the game: office objects are scattered over the floor, and one of them, which
- * looks like the rest, is secretly the key. Looking closer at it takes the key, and a crack of
+ * looks like the rest but now and then glitches and buzzes with static, is secretly the key. Looking closer at it takes the key, and a crack of
  * light appears on a random wall. Walking into the light escapes; being caught by the creature
  * that roams the maze loses. The clock runs only while the
  * player is in the game. Each round is played on a freshly generated level.
@@ -28,6 +31,7 @@ import type { CreatureSounds } from './audio/creatureSounds';
 export class EscapeRound {
   private readonly factory: PropFactory;
   private readonly creature: Creature;
+  private readonly keyGlitch: KeyGlitch;
   private random: Random = Math.random;
   private level: Level | undefined;
   private built: BuiltLevel | undefined;
@@ -48,6 +52,7 @@ export class EscapeRound {
     private readonly hud: Hud,
     private readonly minimap: Minimap,
     private readonly sounds: CreatureSounds,
+    private readonly keySounds: KeySounds,
     /** Called once, when the player escapes, with the time taken in seconds. */
     private readonly onEscape: (seconds: number) => void,
     /** Called once, when the creature catches the player, with the time taken in seconds. */
@@ -55,6 +60,7 @@ export class EscapeRound {
   ) {
     this.factory = new PropFactory(scene, theme.props);
     this.creature = new Creature(scene);
+    this.keyGlitch = new KeyGlitch(scene);
 
     // Only while the mouse is captured: the click that captures it does not count, and taps on a
     // touch screen (which can also send mouse events) never do.
@@ -85,6 +91,7 @@ export class EscapeRound {
     this.placeProps(level, built);
     this.keyProp = this.props[Math.floor(this.random() * this.props.length)];
     if (this.keyProp) this.factory.brighten(this.keyProp, GAME_CONFIG.objects.keyBrightness);
+    this.keyGlitch.start(this.keyProp);
     this.creature.start(level, random, this.player.position);
     this.sounds.reset(this.creature.metresWalked);
   }
@@ -109,6 +116,7 @@ export class EscapeRound {
       );
     }
     this.minimap.update(this.creature.location);
+    this.updateKey(dt);
     this.hud.update(dt);
     this.hud.showPrompt(active && this.aimedProp() !== undefined);
 
@@ -137,8 +145,26 @@ export class EscapeRound {
 
   private end() {
     this.finished = true;
+    this.keyGlitch.stop();
+    this.keySounds.update(0, false, Infinity, false);
     this.hud.reset();
     this.minimap.setLargeOpen(false);
+  }
+
+  /** Glitch the key's object now and then, and let it buzz while it is in sight. */
+  private updateKey(dt: number) {
+    const key = this.keyProp;
+    const present = key !== undefined && !this.hasKey;
+    const glitched = this.keyGlitch.update(dt, this.player.yawRadians);
+    if (!present || !this.level) {
+      this.keySounds.update(dt, false, Infinity, false);
+      return;
+    }
+    const player = this.player.position;
+    const distance = Math.hypot(player.x - key.x, player.z - key.z);
+    const clearView = hasLineOfSight(this.level, player, key);
+    this.keySounds.update(dt, true, distance, clearView);
+    if (glitched) this.keySounds.glitch();
   }
 
   /** Look closer at the object in the middle of the view (left click, or the touch button). */
@@ -148,6 +174,7 @@ export class EscapeRound {
     if (!prop) return;
     if (prop === this.keyProp && !this.hasKey) {
       this.hasKey = true;
+      this.keyGlitch.stop();
       this.removeProp(prop);
       this.hud.showKey(true);
       this.openDoor();

@@ -22,13 +22,21 @@ export const MINIMAP_CONFIG = {
   },
   /** How the map works out what the player has seen. */
   reveal: {
-    /** Look around again each time the player has moved this far, metres. */
+    /**
+     * Work out again which cells are in line of sight each time the player has moved this far,
+     * metres. Whether they are on screen is checked every frame.
+     */
     everyMetres: 0.5,
     /**
      * A cell counts as seen if its centre or any of four points around it can be seen. The
      * points are at the corners of a square this share of the cell's size, 0 to 1.
      */
     samplePointShare: 0.8,
+    /**
+     * A cell in sight is revealed once any of those points is on screen, tried at each of these
+     * heights: shares of the ceiling's height, 0 (the floor) to 1 (the ceiling).
+     */
+    sampleHeightShares: [0, 0.5, 1],
   },
   /** Resolution of the stored map image, pixels per grid cell (a whole number). */
   imagePixelsPerCell: 16,
