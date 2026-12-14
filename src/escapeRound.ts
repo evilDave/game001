@@ -90,8 +90,7 @@ export class EscapeRound {
     this.colliders = new Set(built.colliders);
     this.random = random;
     this.placeProps(level, built);
-    this.keyProp = this.props[Math.floor(this.random() * this.props.length)];
-    if (this.keyProp) this.factory.brighten(this.keyProp, GAME_CONFIG.objects.keyBrightness);
+    this.keyProp = this.makeKey(built);
     this.keyGlitch.start(this.keyProp);
     this.creature.start(level, random, this.player.position);
     this.sounds.reset(this.creature.metresWalked);
@@ -237,6 +236,27 @@ export class EscapeRound {
         break;
       }
     }
+  }
+
+  /**
+   * Pick an object at random to hide the key, and swap it for a spotless copy (it is a fake), so
+   * it lacks the wear of all the others.
+   */
+  private makeKey(built: BuiltLevel): Prop | undefined {
+    const picked = this.props[Math.floor(this.random() * this.props.length)];
+    if (!picked) return undefined;
+    const key = this.factory.create(
+      picked.kind,
+      picked.x,
+      picked.z,
+      picked.yaw,
+      built.lighting,
+      true,
+    );
+    this.removeProp(picked);
+    this.props.push(key);
+    this.propOfMesh.set(key.mesh, key);
+    return key;
   }
 
   private removeProp(prop: Prop) {

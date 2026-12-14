@@ -5,6 +5,7 @@ import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { PropKind, PropPart, PropsTheme } from './config/theme';
@@ -19,6 +20,8 @@ export interface Prop {
   /** Where it stands on the floor, metres. */
   x: number;
   z: number;
+  /** How it is turned, radians. */
+  yaw: number;
 }
 
 /** One simple shape, centred on the origin (move it to part.positionMetres yourself). */
@@ -43,11 +46,15 @@ export function createPart(scene: Scene, part: PropPart, cylinderSegments: numbe
 
 /**
  * Builds office objects. Each object's shapes are merged into one mesh whose vertex colours are
- * the shape's colour times the level's lighting there, so every object shares one material and
- * no live lights are needed.
+ * the shape's colour times the level's lighting there, so no live lights are needed. Ordinary
+ * objects are lightly worn (a few shared wear textures and dusty colours); a clean one, the fake
+ * hiding the key, has neither.
  */
 export class PropFactory {
+  /** For clean objects: shows the vertex colours as they are. */
   private readonly material: StandardMaterial;
+  /** For worn objects: the same, times a wear texture. */
+  private readonly wornMaterials: StandardMaterial[];
 
   constructor(
     private readonly scene: Scene,
@@ -57,10 +64,27 @@ export class PropFactory {
     this.material.specularColor = Color3.Black();
     // With no live lights, white emissive shows the vertex colours as they are.
     this.material.emissiveColor = Color3.White();
+    this.wornMaterials = Array.from({ length: theme.wear.variants }, (_, i) => {
+      const material = this.material.clone(`prop-worn-${i}`);
+      // The texture is added to the emissive colour, so that is black and the texture is all of it.
+      material.emissiveColor = Color3.Black();
+      material.emissiveTexture = this.makeWearTexture(i);
+      return material;
+    });
   }
 
-  /** Build one object of `kind`, standing on the floor at (x, z), turned by yaw radians. */
-  create(kind: PropKind, x: number, z: number, yaw: number, lighting: BakedLighting): Prop {
+  /**
+   * Build one object of `kind`, standing on the floor at (x, z), turned by yaw radians: lightly
+   * worn, or spotless if `clean`.
+   */
+  create(
+    kind: PropKind,
+    x: number,
+    z: number,
+    yaw: number,
+    lighting: BakedLighting,
+    clean = false,
+  ): Prop {
     const root = new TransformNode('prop-root', this.scene);
     root.position.set(x, 0, z);
     root.rotation.y = yaw;
@@ -68,7 +92,8 @@ export class PropFactory {
       const mesh = createPart(this.scene, part, this.theme.cylinderSegments);
       mesh.parent = root;
       mesh.position.set(...part.positionMetres);
-      this.bakeColors(mesh, color3(part.color), lighting);
+      const color = color3(part.color);
+      this.bakeColors(mesh, clean ? color : this.dusty(color), lighting);
       return mesh;
     });
 
@@ -76,18 +101,60 @@ export class PropFactory {
     root.dispose();
     if (!mesh) throw new Error('Could not build an office object');
     mesh.name = 'prop';
-    mesh.material = this.material;
+    mesh.material = clean
+      ? this.material
+      : this.wornMaterials[Math.floor(Math.random() * this.wornMaterials.length)];
     mesh.freezeWorldMatrix();
-    return { kind, mesh, x, z };
+    return { kind, mesh, x, z, yaw };
   }
 
-  /** Make `prop` look brighter by `factor` (1 leaves it as it is). */
-  brighten(prop: Prop, factor: number) {
-    const colors = prop.mesh.getVerticesData(VertexBuffer.ColorKind);
-    if (!colors) return;
-    // Every fourth value is alpha, which stays as it is.
-    const brighter = colors.map((value, i) => (i % 4 === 3 ? value : value * factor));
-    prop.mesh.setVerticesData(VertexBuffer.ColorKind, brighter);
+  /** A colour a little greyed and dulled, as if dusty. */
+  private dusty(color: Color3): Color3 {
+    const { greyShare, brightness } = this.theme.wear.dust;
+    const grey = (color.r + color.g + color.b) / 3;
+    const dull = (c: number) => (c + (grey - c) * greyShare) * brightness;
+    return new Color3(dull(color.r), dull(color.g), dull(color.b));
+  }
+
+  /** A wear texture: white (no change) with faint scratches and rubbed scuffs. */
+  private makeWearTexture(index: number): DynamicTexture {
+    const { textureSizePx: size, scratches, scuffs } = this.theme.wear;
+    const texture = new DynamicTexture(`prop-wear-${index}`, size, this.scene, true);
+    const ctx = texture.getContext();
+    const between = (min: number, max: number) => min + Math.random() * (max - min);
+    const count = (min: number, max: number) => Math.floor(between(min, max + 1));
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, size, size);
+
+    const scuffColor = color3(scuffs.color);
+    for (let i = count(scuffs.minCount, scuffs.maxCount); i > 0; i--) {
+      const x = Math.random() * size;
+      const y = Math.random() * size;
+      const radius = between(scuffs.minRadiusPx, scuffs.maxRadiusPx);
+      const gradient = ctx.createRadialGradient(x, y, 0, x, y, radius);
+      const rgb = `${scuffColor.r * 255}, ${scuffColor.g * 255}, ${scuffColor.b * 255}`;
+      gradient.addColorStop(0, `rgba(${rgb}, ${scuffs.alpha})`);
+      gradient.addColorStop(1, `rgba(${rgb}, 0)`);
+      ctx.fillStyle = gradient;
+      ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+    }
+
+    ctx.strokeStyle = scratches.color;
+    ctx.globalAlpha = scratches.alpha;
+    ctx.lineWidth = scratches.widthPx;
+    for (let i = count(scratches.minCount, scratches.maxCount); i > 0; i--) {
+      const x = Math.random() * size;
+      const y = Math.random() * size;
+      const length = between(scratches.minLengthPx, scratches.maxLengthPx);
+      const angle = Math.random() * Math.PI;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + Math.cos(angle) * length, y + Math.sin(angle) * length);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    texture.update();
+    return texture;
   }
 
   /** Colour each vertex: the shape's colour times the light falling on it. */

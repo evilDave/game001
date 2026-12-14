@@ -203,11 +203,51 @@ export interface PropKind {
   parts: PropPart[];
 }
 
+/**
+ * Light wear on ordinary office objects: scratches and rubbed scuffs drawn on generated textures,
+ * and slightly dusty, dull colours. The object hiding the key has none: it is a fake, too clean.
+ */
+export interface PropWearTheme {
+  /** Different wear textures made; each ordinary object gets one at random. */
+  variants: number;
+  /** Size of each wear texture, pixels (square; it is stretched over each face of an object). */
+  textureSizePx: number;
+  /** Thin straight scratches. */
+  scratches: {
+    minCount: number;
+    maxCount: number;
+    minLengthPx: number;
+    maxLengthPx: number;
+    widthPx: number;
+    color: string;
+    /** How strongly they show, 0 to 1. */
+    alpha: number;
+  };
+  /** Soft, rubbed patches. */
+  scuffs: {
+    minCount: number;
+    maxCount: number;
+    minRadiusPx: number;
+    maxRadiusPx: number;
+    color: string;
+    /** How strongly they show at their middle, 0 to 1 (they fade out to their edge). */
+    alpha: number;
+  };
+  /** Dusty, dull colour. */
+  dust: {
+    /** How far each colour is greyed towards its own brightness, 0 to 1. */
+    greyShare: number;
+    /** Each colour is multiplied by this, 0 to 1 (1 leaves it as bright). */
+    brightness: number;
+  };
+}
+
 export interface PropsTheme {
   /** The kinds of object that can appear; each object is one of these, chosen at random. */
   kinds: Record<string, PropKind>;
   /** Sides used to draw round shapes. */
   cylinderSegments: number;
+  wear: PropWearTheme;
 }
 
 /**
@@ -357,6 +397,28 @@ export const DEFAULT_THEME: LevelTheme = {
   },
   props: {
     cylinderSegments: 16,
+    wear: {
+      variants: 4,
+      textureSizePx: 256,
+      scratches: {
+        minCount: 4,
+        maxCount: 9,
+        minLengthPx: 20,
+        maxLengthPx: 70,
+        widthPx: 1.5,
+        color: '#3a342a',
+        alpha: 0.35,
+      },
+      scuffs: {
+        minCount: 2,
+        maxCount: 5,
+        minRadiusPx: 12,
+        maxRadiusPx: 34,
+        color: '#5a5040',
+        alpha: 0.18,
+      },
+      dust: { greyShare: 0.2, brightness: 0.92 },
+    },
     kinds: {
       mug: {
         message: 'Just an old mug.',

@@ -1,5 +1,4 @@
 import { DEV_CONFIG } from '../config/dev';
-import { GAME_CONFIG } from '../config/game';
 import { KEY_CONFIG } from '../config/key';
 import { CREATURE_CONFIG } from '../config/creature';
 import { PLAYER_CONFIG } from '../config/player';
@@ -45,18 +44,6 @@ export interface Tunable {
 }
 
 export const TUNABLES: Tunable[] = [
-  {
-    id: 'key.brightness',
-    section: 'Key',
-    label: 'Brightness (1 = same as others)',
-    units: '×',
-    min: 1,
-    max: 3,
-    step: 0.05,
-    nextRound: true,
-    target: GAME_CONFIG.objects,
-    key: 'keyBrightness',
-  },
   {
     id: 'key.minGap',
     section: 'Key',

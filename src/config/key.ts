@@ -1,7 +1,7 @@
 /**
  * How the object hiding the key gives itself away (design decision 27): now and then it glitches
  * like a bad video tape, and it buzzes with static while there is a clear line between it and the
- * player. (How much brighter it looks is GAME_CONFIG.objects.keyBrightness.)
+ * player. (It is also spotless where the other objects are worn: see the theme's props.wear.)
  */
 export const KEY_CONFIG = {
   glitch: {
