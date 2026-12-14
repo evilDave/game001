@@ -1,6 +1,7 @@
 import type { GENERATION_CONFIG } from '../config/generation';
 import type { Random } from '../random';
-import type { Facing, LevelDefinition } from './level';
+import type { LevelDefinition } from './level';
+import { STEPS, withRandomSpawn } from './randomSpawn';
 
 type GenerationConfig = typeof GENERATION_CONFIG;
 
@@ -10,13 +11,6 @@ interface Rect {
   width: number;
   depth: number;
 }
-
-const STEPS: { facing: Facing; dCol: number; dRow: number }[] = [
-  { facing: 'north', dCol: 0, dRow: -1 },
-  { facing: 'east', dCol: 1, dRow: 0 },
-  { facing: 'south', dCol: 0, dRow: 1 },
-  { facing: 'west', dCol: -1, dRow: 0 },
-];
 
 /**
  * Generate a random Level 0 map as grid data (decision 9), so it goes through the same parsing
@@ -210,33 +204,25 @@ export function generateLevel(
     );
   }
 
-  // Start on a random open cell without a light, facing down the longest open stretch.
   const litKeys = new Set(lit.map((l) => l.row * cols + l.col));
-  const spawn = pick(floor.filter((c) => !litKeys.has(c.row * cols + c.col)));
-  const run = (dCol: number, dRow: number) => {
-    let n = 0;
-    while (open[spawn.row + dRow * (n + 1)]?.[spawn.col + dCol * (n + 1)]) n++;
-    return n;
-  };
-  const facing = STEPS.reduce((best, s) =>
-    run(s.dCol, s.dRow) > run(best.dCol, best.dRow) ? s : best,
-  ).facing;
-
   const grid = open.map((line, row) =>
     line
       .map((isOpen, col) => {
         if (!isOpen) return '#';
-        if (row === spawn.row && col === spawn.col) return 'S';
         return litKeys.has(row * cols + col) ? 'L' : '.';
       })
       .join(''),
   );
 
-  return {
-    name,
-    cellSize: config.cellSizeMetres,
-    ceilingHeight: config.ceilingHeightMetres,
-    spawnFacing: facing,
-    grid,
-  };
+  // Start somewhere random, facing down the longest open stretch.
+  return withRandomSpawn(
+    {
+      name,
+      cellSize: config.cellSizeMetres,
+      ceilingHeight: config.ceilingHeightMetres,
+      spawnFacing: 'north', // Replaced by withRandomSpawn.
+      grid,
+    },
+    random,
+  );
 }
