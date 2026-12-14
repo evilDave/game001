@@ -247,7 +247,8 @@ export class KeySounds {
 
   /**
    * The sound of picking up the key: a single plink, like a small tubular bell struck once, its
-   * uneven partials ringing and dying away, the high ones first.
+   * uneven partials ringing and dying away, the high ones first; then a soft thud as it drops
+   * into a pocket, which damps the ring.
    */
   pickup() {
     const ctx = this.context;
@@ -255,16 +256,31 @@ export class KeySounds {
     const { pickup } = KEY_CONFIG.sound;
     const now = ctx.currentTime;
     const hz = pickup.hz * (1 + (Math.random() * 2 - 1) * pickup.pitchVariation);
+    const { thud } = pickup;
+    const drop = now + thud.delaySeconds;
     for (const partial of pickup.partials) {
       const osc = ctx.createOscillator();
       osc.frequency.value = hz * partial.ratio;
       const level = ctx.createGain();
       level.gain.setValueAtTime(pickup.gain * partial.gain, now);
       level.gain.setTargetAtTime(0, now, partial.decaySeconds / TIME_CONSTANTS_TO_SILENCE);
+      // The pocket damps the ring.
+      level.gain.setTargetAtTime(0, drop, pickup.dampSeconds / TIME_CONSTANTS_TO_SILENCE);
       osc.connect(level).connect(ctx.destination);
       osc.start(now);
-      osc.stop(now + partial.decaySeconds);
+      osc.stop(Math.min(now + partial.decaySeconds, drop + pickup.dampSeconds));
     }
+
+    // The thud as it drops into the pocket.
+    const thudOsc = ctx.createOscillator();
+    thudOsc.frequency.setValueAtTime(thud.startHz, drop);
+    thudOsc.frequency.exponentialRampToValueAtTime(thud.endHz, drop + thud.decaySeconds);
+    const thudLevel = ctx.createGain();
+    thudLevel.gain.setValueAtTime(thud.gain, drop);
+    thudLevel.gain.setTargetAtTime(0, drop, thud.decaySeconds / TIME_CONSTANTS_TO_SILENCE);
+    thudOsc.connect(thudLevel).connect(ctx.destination);
+    thudOsc.start(drop);
+    thudOsc.stop(drop + thud.decaySeconds);
   }
 
   /** Looping noise, playing from now, from a random point in it. */

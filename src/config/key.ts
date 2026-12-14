@@ -157,7 +157,8 @@ export const KEY_CONFIG = {
     },
     /**
      * The sound of picking up the key: a single plink, like a small tubular bell struck once,
-     * ringing and dying away. Not tied to distance.
+     * ringing for a moment, then a soft thud as it drops into a pocket, which damps the ring. Not
+     * tied to distance.
      */
     pickup: {
       /** Loudness, 0 to 1. */
@@ -178,6 +179,14 @@ export const KEY_CONFIG = {
         { ratio: 8.933, gain: 0.3, decaySeconds: 0.4 },
         { ratio: 13.344, gain: 0.18, decaySeconds: 0.25 },
       ],
+      /**
+       * The thud as it drops into the pocket: a low sine whose pitch falls as it dies away. When
+       * it starts after the plink, seconds; its pitch from and to, Hz; time to die away,
+       * seconds; and loudness, 0 to 1.
+       */
+      thud: { delaySeconds: 0.6, startHz: 120, endHz: 55, decaySeconds: 0.1, gain: 0.22 },
+      /** How quickly the pocket damps the plink's ring once the thud starts, seconds (to die away). */
+      dampSeconds: 0.12,
     },
   },
 };
