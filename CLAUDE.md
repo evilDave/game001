@@ -3,7 +3,12 @@
 A browser game built with Vite, TypeScript and Babylon.js (`@babylonjs/core`).
 
 Scripts: `npm start` / `npm run dev`, `npm run build`, `npm run typecheck`, `npm run lint`,
-`npm run format`. Run lint, typecheck and format before committing.
+`npm run format`.
+
+Before every commit, and again before every push, run `npm run lint`, `npm run typecheck` and
+`npm run format:check` over the whole repo, even for docs-only changes. If the format check
+fails, run `npm run format`. Never push if any check fails: the deploy runs the same checks and
+fails on them.
 
 ## How we work
 
