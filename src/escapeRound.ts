@@ -166,7 +166,7 @@ export class EscapeRound {
   private updateKey(dt: number) {
     const key = this.keyProp;
     const present = key !== undefined && !this.hasKey;
-    const glitched = this.keyGlitch.update(dt, this.player.yawRadians);
+    const glitched = this.keyGlitch.update(dt, this.camera);
     if (!present || !this.level) {
       this.keySounds.update(dt, false, Infinity, false);
       return;

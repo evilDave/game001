@@ -92,7 +92,7 @@ export class KeySounds {
     if (!ctx || !this.level || !this.noise) return;
     const settings = KEY_CONFIG.sound.glitch;
     const now = ctx.currentTime;
-    const end = now + KEY_CONFIG.glitch.durationSeconds;
+    const end = now + settings.durationSeconds;
     const between = (low: number, high: number) => low * (high / low) ** Math.random();
 
     // Noise and tone -> gate -> distortion -> out, jumping to a new random sound every step.

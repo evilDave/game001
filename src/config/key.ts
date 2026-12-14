@@ -11,38 +11,63 @@ export const KEY_CONFIG = {
     maxGapSeconds: 9,
     /** How long one glitch lasts, seconds. */
     durationSeconds: 0.33,
-    /** How often the picture jumps to a new random state during a glitch, seconds. */
+    /** How often the glitch flickers to a new random state, seconds. */
     stepSeconds: 0.04,
-    /** Furthest the object jumps sideways (across the view), metres. */
-    jitterMetres: 0.03,
+    /** Chance at each flicker that the glitch shows nothing for that moment, 0 to 1. */
+    offChance: 0.3,
     /**
-     * Coloured ghost copies that split off the object while it glitches: each is offset by
-     * rightMetres across the view and upMetres up, plus its own random jitter.
+     * A thin colour fringe along the object's edges: coloured copies of it, shifted a little
+     * sideways and set just behind it, so only the edge sticking out past it shows.
      */
-    ghosts: [
-      { color: '#ff0000', rightMetres: -0.04, upMetres: 0 },
-      { color: '#00ff00', rightMetres: 0.012, upMetres: 0.02 },
-      { color: '#0000ff', rightMetres: 0.04, upMetres: -0.006 },
-    ],
-    /** How strongly the ghosts show, 0 to 1 (they add light to what is behind them). */
-    ghostAlpha: 0.6,
-    /** Chance at each jump that the object flashes one of flashColors, 0 to 1. */
-    flashChance: 0.4,
-    /** Colours the object flashes; its own colours are tinted by them. */
-    flashColors: ['#ff40ff', '#40ffff', '#ffff40', '#40ff40'],
-    /** Chance at each jump that the object vanishes for that moment, leaving only the ghosts. */
-    hideChance: 0.2,
+    fringe: {
+      /** The copies: colour, and which side they shift to (-1 left, 1 right). */
+      copies: [
+        { color: '#ff2a2a', side: -1 },
+        { color: '#2affff', side: 1 },
+      ],
+      /** How far they shift, metres (so the fringe looks thinner the further away it is). */
+      widthMetres: 0.004,
+      /** Thickest the fringe may look up close, degrees of view (it is capped to this). */
+      maxWidthDegrees: 0.3,
+      /** How strongly they show, 0 to 1 (they add light to what is behind them). */
+      alpha: 0.35,
+      /** How far behind the object they sit, metres (so the object hides all but the edge). */
+      behindMetres: 0.02,
+    },
+    /**
+     * The fringe shows only in a horizontal band across part of the object, like a video tape's
+     * tracking line, at a random height each flicker.
+     */
+    band: {
+      /** The band's height, as a share of the object's height, 0 to 1. */
+      heightShare: 0.25,
+    },
+    /** It is stronger while the player looks straight at the object. */
+    lookingAt: {
+      /**
+       * How much stronger (fringe width and strength, band height) when looked straight at;
+       * 1 is no stronger.
+       */
+      boost: 2,
+      /** Within this angle of the middle of the view it is fully stronger, degrees. */
+      fullDegrees: 5,
+      /** Beyond this angle it is not stronger at all, degrees (it fades in between). */
+      noneDegrees: 25,
+    },
   },
   sound: {
     /**
      * Furthest away it can be heard, metres in a straight line. It is heard only while nothing
      * stands between it and the player, whichever way they face.
      */
-    hearingRangeMetres: 15,
+    hearingRangeMetres: 30,
     /** Loudness right next to it, 0 to 1. */
-    volume: 0.35,
-    /** How loudness falls with distance: share of the range left, raised to this power. */
-    falloffPower: 1.5,
+    volume: 0.22,
+    /**
+     * How loudness falls with distance: share of the range left, raised to this power. Below 1 it
+     * stays nearly as loud over most of the range, fading only towards its far end.
+     */
+    falloffPower: 0.35,
     /** How quickly loudness follows changes, seconds (time constant). */
     smoothingSeconds: 0.1,
     /** Length of the random noise the static is cut from, seconds. */
@@ -69,10 +94,12 @@ export const KEY_CONFIG = {
       /** Only noise above this is heard in a crackle, Hz (a high-pass filter). */
       highpassHz: 2000,
     },
-    /** The burst of broken noise with each glitch (its length is glitch.durationSeconds). */
+    /** The short burst of broken noise as each glitch starts. */
     glitch: {
-      /** Loudness, 0 to 1. */
-      gain: 1,
+      /** Loudness, as a share of the buzz's loudness at the same distance. */
+      gain: 0.5,
+      /** How long it lasts, seconds. */
+      durationSeconds: 0.12,
       /** How often the noise jumps to a new random sound, seconds. */
       stepSeconds: 0.03,
       /** Lowest and highest centre of the band of noise it jumps between, Hz. */
