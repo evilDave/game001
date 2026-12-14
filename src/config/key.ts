@@ -1,6 +1,6 @@
 /**
  * How the object hiding the key gives itself away (design decision 27): now and then a band across
- * it flickers a little brighter, like a bad video tape, and it hums faintly while there is a clear
+ * it flickers a little brighter, with a faint colour fringe, like a bad video tape, and it hums faintly while there is a clear
  * line between it and the player. (It is also spotless where the other objects are worn: see the theme's props.wear.)
  */
 export const KEY_CONFIG = {
@@ -17,6 +17,25 @@ export const KEY_CONFIG = {
     offChance: 0.3,
     /** How much brighter the band flickers, as a share of the object's own colour, 0 to 1. */
     brightness: 0.25,
+    /**
+     * A faint colour fringe along the object's edges within the band: coloured copies of it,
+     * shifted a little sideways and set just behind it, so only the edge sticking out shows.
+     */
+    fringe: {
+      /** The copies: colour, and which side they shift to (-1 left, 1 right). */
+      copies: [
+        { color: '#ff2a2a', side: -1 },
+        { color: '#2affff', side: 1 },
+      ],
+      /** How far they shift, metres (so the fringe looks thinner the further away it is). */
+      widthMetres: 0.004,
+      /** Thickest the fringe may look up close, degrees of view (it is capped to this). */
+      maxWidthDegrees: 0.3,
+      /** How strongly they show, 0 to 1 (they add light to what is behind them). */
+      alpha: 0.15,
+      /** How far behind the object they sit, metres (so the object hides all but the edge). */
+      behindMetres: 0.02,
+    },
     /**
      * It shows only in a horizontal band across part of the object, like a video tape's tracking
      * line, at a random height each flicker.
@@ -116,6 +135,66 @@ export const KEY_CONFIG = {
         stutterHz: 31,
         /** How deeply it stutters, 0 (steady) to 1 (fully off and on). */
         stutterDepth: 0.7,
+      },
+    },
+    /**
+     * The sound of picking up the key: a quick jingle of metallic clinks, then a soft thud, a
+     * fabric rustle and a last muffled clink as it drops into a pocket. Not tied to distance.
+     */
+    pickup: {
+      /** Overall loudness, 0 to 1. */
+      volume: 0.5,
+      /** The jingle. */
+      jingle: {
+        /** Clinks in it. */
+        clinks: 3,
+        /** Time between clinks, seconds. */
+        spacingSeconds: 0.07,
+        /** Random change in that time from clink to clink, as a share, 0 to 1. */
+        spacingVariation: 0.35,
+        /**
+         * The ringing pitches of a clink, Hz, and their loudness: uneven, like small metal
+         * parts, not a musical note.
+         */
+        partials: [
+          { hz: 2350, gain: 1 },
+          { hz: 3870, gain: 0.6 },
+          { hz: 5420, gain: 0.4 },
+          { hz: 7130, gain: 0.25 },
+        ],
+        /** Random change in pitch from clink to clink, as a share, 0 to 1. */
+        pitchVariation: 0.06,
+        /** Time a clink takes to ring away, seconds. */
+        decaySeconds: 0.18,
+        /** Loudness of a clink's ring, 0 to 1. */
+        gain: 0.3,
+        /** The sharp tick at the start of each clink: loudness, 0 to 1, and time to die away. */
+        tickGain: 0.35,
+        tickSeconds: 0.006,
+        /** Only noise above this is heard in the tick, Hz (a high-pass filter). */
+        tickHighpassHz: 3000,
+      },
+      /** Dropping into the pocket. */
+      pocket: {
+        /** When it starts, after the first clink, seconds. */
+        delaySeconds: 0.24,
+        /** A soft, low thud whose pitch falls. */
+        thud: { startHz: 120, endHz: 55, decaySeconds: 0.1, gain: 0.45 },
+        /** A rustle of fabric: noise in a soft band, rough and dying away. */
+        rustle: {
+          durationSeconds: 0.28,
+          attackSeconds: 0.015,
+          bandHz: 1600,
+          bandQ: 0.6,
+          gain: 0.22,
+          /** How often its loudness roughly jumps, seconds, and by how much, 0 to 1. */
+          roughSeconds: 0.02,
+          roughness: 0.6,
+        },
+        /** A last clink, muffled by the pocket, this long after the thud starts. */
+        lastClinkSeconds: 0.03,
+        /** How dull that clink sounds, Hz (a low-pass filter's cutoff). */
+        muffledCutoffHz: 900,
       },
     },
   },

@@ -204,6 +204,7 @@ export class EscapeRound {
     if (!prop) return;
     if (prop === this.keyProp && !this.hasKey) {
       this.hasKey = true;
+      this.keySounds.pickup();
       this.keyGlitch.stop();
       this.removeProp(prop);
       this.hud.showKey(true);

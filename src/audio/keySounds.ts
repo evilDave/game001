@@ -1,5 +1,8 @@
 import { KEY_CONFIG } from '../config/key';
 
+/** Time constants an exponential fade takes to fall to about 2% (e^-4): close enough to silence. */
+const TIME_CONSTANTS_TO_SILENCE = 4;
+
 /** Where the player is, compared with the key's object, for its sounds. */
 export interface KeyHearing {
   /** Whether the key's object is still there. */
@@ -196,6 +199,93 @@ export class KeySounds {
       param.setValueAtTime(to, back);
       param.linearRampToValueAtTime(from, end);
     }
+  }
+
+  /** The sound of picking up the key: a jingle, then it drops into a pocket. */
+  pickup() {
+    const ctx = this.context;
+    if (!ctx) return;
+    const { pickup } = KEY_CONFIG.sound;
+    const { jingle, pocket } = pickup;
+    const now = ctx.currentTime;
+    const out = ctx.createGain();
+    out.gain.value = pickup.volume;
+    out.connect(ctx.destination);
+
+    let at = now;
+    for (let i = 0; i < jingle.clinks; i++) {
+      this.clink(ctx, out, at);
+      at += jingle.spacingSeconds * (1 + (Math.random() * 2 - 1) * jingle.spacingVariation);
+    }
+
+    const drop = now + pocket.delaySeconds;
+    // The thud: a low sine whose pitch falls as it dies away.
+    const { thud, rustle } = pocket;
+    const thudOsc = ctx.createOscillator();
+    thudOsc.frequency.setValueAtTime(thud.startHz, drop);
+    thudOsc.frequency.exponentialRampToValueAtTime(thud.endHz, drop + thud.decaySeconds);
+    const thudLevel = ctx.createGain();
+    thudLevel.gain.setValueAtTime(thud.gain, drop);
+    thudLevel.gain.setTargetAtTime(0, drop, thud.decaySeconds / TIME_CONSTANTS_TO_SILENCE);
+    thudOsc.connect(thudLevel).connect(out);
+    thudOsc.start(drop);
+    thudOsc.stop(drop + thud.decaySeconds);
+
+    // The rustle: soft noise, quickly in, roughly dying away.
+    const band = ctx.createBiquadFilter();
+    band.type = 'bandpass';
+    band.frequency.value = rustle.bandHz;
+    band.Q.value = rustle.bandQ;
+    const rustleLevel = ctx.createGain();
+    const end = drop + rustle.durationSeconds;
+    rustleLevel.gain.setValueAtTime(0, drop);
+    rustleLevel.gain.linearRampToValueAtTime(rustle.gain, drop + rustle.attackSeconds);
+    for (let t = drop + rustle.attackSeconds; t < end; t += rustle.roughSeconds) {
+      const left = 1 - (t - drop) / rustle.durationSeconds;
+      const rough = 1 - Math.random() * rustle.roughness;
+      rustleLevel.gain.linearRampToValueAtTime(rustle.gain * left * rough, t);
+    }
+    rustleLevel.gain.linearRampToValueAtTime(0, end);
+    const noise = this.loopedNoise(ctx);
+    noise.stop(end);
+    noise.connect(band).connect(rustleLevel).connect(out);
+
+    // A last clink, muffled inside the pocket.
+    const muffle = ctx.createBiquadFilter();
+    muffle.type = 'lowpass';
+    muffle.frequency.value = pocket.muffledCutoffHz;
+    muffle.connect(out);
+    this.clink(ctx, muffle, drop + pocket.lastClinkSeconds);
+  }
+
+  /** One metallic clink at time `at`: a sharp tick and a short, uneven ring. */
+  private clink(ctx: AudioContext, out: AudioNode, at: number) {
+    const { jingle } = KEY_CONFIG.sound.pickup;
+    const pitch = 1 + (Math.random() * 2 - 1) * jingle.pitchVariation;
+    for (const partial of jingle.partials) {
+      const osc = ctx.createOscillator();
+      osc.frequency.value = partial.hz * pitch;
+      const level = ctx.createGain();
+      level.gain.setValueAtTime(jingle.gain * partial.gain, at);
+      level.gain.setTargetAtTime(0, at, jingle.decaySeconds / TIME_CONSTANTS_TO_SILENCE);
+      osc.connect(level).connect(out);
+      osc.start(at);
+      osc.stop(at + jingle.decaySeconds);
+    }
+    const tick = ctx.createBufferSource();
+    tick.buffer = this.noise ?? null;
+    const high = ctx.createBiquadFilter();
+    high.type = 'highpass';
+    high.frequency.value = jingle.tickHighpassHz;
+    const tickLevel = ctx.createGain();
+    tickLevel.gain.setValueAtTime(jingle.tickGain, at);
+    tickLevel.gain.setTargetAtTime(0, at, jingle.tickSeconds / TIME_CONSTANTS_TO_SILENCE);
+    tick.connect(high).connect(tickLevel).connect(out);
+    tick.start(
+      at,
+      Math.random() * Math.max(0, (this.noise?.duration ?? 0) - jingle.tickSeconds * 4),
+      jingle.tickSeconds * 4,
+    );
   }
 
   /** Looping noise, playing from now, from a random point in it. */
