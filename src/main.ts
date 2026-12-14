@@ -1,3 +1,5 @@
+// First, so values tuned in the dev menu are in the config before anything reads it.
+import { dev } from './dev/devSettings';
 import { Engine } from '@babylonjs/core/Engines/engine';
 import { Scene } from '@babylonjs/core/scene';
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
@@ -6,7 +8,7 @@ import { Tools } from '@babylonjs/core/Misc/tools';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { buildLevel, LevelMaterials, type BuiltLevel } from './level/buildLevel';
 import { cellCenter, facingToYaw, parseLevel, type Level } from './level/level';
-import { generateLevel } from './level/generate';
+import { mapById } from './level/maps';
 import { GENERATION_CONFIG } from './config/generation';
 import { DEFAULT_THEME } from './config/theme';
 import { createRandom } from './random';
@@ -22,9 +24,12 @@ import { Hud } from './hud';
 import { Minimap } from './minimap';
 import { TouchControls } from './touchControls';
 import { TOUCH_CONFIG } from './config/touch';
+import { DEV_CONFIG } from './config/dev';
+import { DevMenu } from './dev/devMenu';
 
 const canvas = document.getElementById('renderCanvas') as HTMLCanvasElement;
 const overlay = document.getElementById('overlay') as HTMLElement;
+const enterTitle = document.getElementById('enter-title') as HTMLElement;
 const endScreen = document.getElementById('end-screen') as HTMLElement;
 const endText = document.getElementById('end-text') as HTMLElement;
 const playAgain = document.getElementById('play-again') as HTMLButtonElement;
@@ -35,11 +40,7 @@ playAgain.textContent = GAME_CONFIG.text.playAgain;
 const hasTouch = navigator.maxTouchPoints > 0;
 const touchFirst = hasTouch && window.matchMedia('(pointer: coarse)').matches;
 const { enter, hint } = GAME_CONFIG.text;
-(document.getElementById('enter-title') as HTMLElement).textContent = touchFirst
-  ? enter.touch
-  : hasTouch
-    ? enter.either
-    : enter.mouse;
+enterTitle.textContent = touchFirst ? enter.touch : hasTouch ? enter.either : enter.mouse;
 const hints = touchFirst ? [hint.touch] : hasTouch ? [hint.mouse, hint.touch] : [hint.mouse];
 (document.getElementById('enter-hints') as HTMLElement).replaceChildren(
   ...hints.map((text) => {
@@ -110,11 +111,11 @@ let level: Level;
 let built: BuiltLevel | undefined;
 const spawnOf = (l: Level) => ({ ...cellCenter(l, l.spawn), yaw: facingToYaw(l.spawn.facing) });
 
-/** Generate a fresh map, build it, and start a round on it with the player at its start. */
+/** Make a fresh map (the one chosen in the dev menu, standard otherwise), build it, and start a round on it with the player at its start. */
 function newRound() {
   const random = createRandom(Math.floor(Math.random() * 2 ** 32));
   built?.dispose();
-  level = parseLevel(generateLevel('Level 0', GENERATION_CONFIG, random));
+  level = parseLevel(mapById(dev.mapId).make(random));
   built = buildLevel(scene, level, materials, random);
   player.reset(spawnOf(level));
   round.start(level, built, random);
@@ -149,6 +150,7 @@ document.addEventListener('pointerdown', (e) => (lastPointerType = e.pointerType
 // A click captures the mouse (Esc releases it, the browser default). A tap starts touch play,
 // fullscreen where the browser allows it. Either one also starts the audio.
 function enterGame() {
+  devMenu.close();
   const touch = hasTouch && lastPointerType === 'touch';
   document.body.classList.toggle('touch-mode', touch);
   hud.setTouchMode(touch);
@@ -166,6 +168,27 @@ function enterGame() {
   refresh();
 }
 overlay.addEventListener('click', enterGame);
+
+const devMenu = new DevMenu({ newRound, glitchKey: () => round.glitchKey() });
+// Quick taps on the title by touch show or hide the dev button: each tap waits a moment for
+// another before starting the game, so they can be counted. Mouse clicks start it at once.
+let titleTaps = 0;
+let titleTapTimer: ReturnType<typeof setTimeout> | undefined;
+enterTitle.addEventListener('click', (e) => {
+  if (lastPointerType !== 'touch') return;
+  e.stopPropagation();
+  clearTimeout(titleTapTimer);
+  titleTaps++;
+  if (titleTaps >= DEV_CONFIG.titleTaps) {
+    titleTaps = 0;
+    devMenu.toggleUnlocked();
+    return;
+  }
+  titleTapTimer = setTimeout(() => {
+    titleTaps = 0;
+    enterGame();
+  }, DEV_CONFIG.titleTapWaitSeconds * 1000);
+});
 playAgain.addEventListener('click', () => {
   roundOver = false;
   endScreen.hidden = true;

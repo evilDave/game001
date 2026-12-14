@@ -4,6 +4,7 @@ import { MINIMAP_CONFIG } from './config/minimap';
 import { GENERATION_CONFIG } from './config/generation';
 import { CONTROLS_CONFIG } from './config/controls';
 import { CREATURE_CONFIG } from './config/creature';
+import { DEV_CONFIG } from './config/dev';
 import { cellCenter, isFloor, type Level } from './level/level';
 import { hasLineOfSight } from './level/sight';
 import type { PlayerController } from './player';
@@ -52,6 +53,10 @@ export class Minimap {
   private readonly samplePoints = new Map<number, Vector3[]>();
   private checkedObjects: { x: number; z: number }[] = [];
   private exit: { x: number; z: number } | undefined;
+  /** Where the key's object is, when it is to be marked (a dev menu aid). */
+  private key: { x: number; z: number } | undefined;
+  /** Whether every cell has been revealed (a dev menu aid). */
+  private allRevealed = false;
   private largeOpen = false;
 
   constructor(
@@ -77,6 +82,7 @@ export class Minimap {
     this.samplePoints.clear();
     this.checkedObjects = [];
     this.exit = undefined;
+    this.allRevealed = false;
     this.setLargeOpen(false);
     const ppc = MINIMAP_CONFIG.imagePixelsPerCell;
     this.image.width = (level.cols + 2 * BORDER_CELLS) * ppc;
@@ -99,8 +105,30 @@ export class Minimap {
     this.large.hidden = !open;
   }
 
-  /** Record where the player stands and redraw the maps, with the creature at `creature`. */
-  update(creature: { x: number; z: number }) {
+  /** Mark the key's object at x, z metres on the map, or stop marking it (a dev menu aid). */
+  showKey(at: { x: number; z: number } | undefined) {
+    this.key = at;
+  }
+
+  /** Reveal the whole map at once (a dev menu aid). */
+  revealAll() {
+    const level = this.level;
+    if (!level || this.allRevealed) return;
+    this.allRevealed = true;
+    for (let row = 0; row < level.rows; row++) {
+      for (let col = 0; col < level.cols; col++) {
+        if (isFloor(level, col, row) && !this.seen[row * level.cols + col]) {
+          this.markSeen(level, col, row);
+        }
+      }
+    }
+  }
+
+  /**
+   * Record where the player stands and redraw the maps, with the creature at `creature` (not
+   * shown if undefined).
+   */
+  update(creature: { x: number; z: number } | undefined) {
     const level = this.level;
     if (!level) return;
     const player = this.player.position;
@@ -112,12 +140,7 @@ export class Minimap {
       this.lookAround(level, player);
     }
     this.revealOnScreen(level);
-    const creatureCol = Math.floor(creature.x / level.cellSize);
-    const creatureRow = level.rows - 1 - Math.floor(creature.z / level.cellSize);
-    const creatureShown =
-      isFloor(level, creatureCol, creatureRow) &&
-      this.seen[creatureRow * level.cols + creatureCol] === 1;
-    const shownCreature = creatureShown ? creature : undefined;
+    const shownCreature = creature && this.isSeenAt(level, creature) ? creature : undefined;
 
     const { corner, large } = MINIMAP_CONFIG;
     this.draw(
@@ -131,6 +154,13 @@ export class Minimap {
       const diameter = Math.min(window.innerWidth, window.innerHeight) * large.screenShare;
       this.draw(this.large, this.largeCtx, diameter, large.viewRadiusMetres, shownCreature);
     }
+  }
+
+  /** Whether the floor cell at x, z metres has been seen. */
+  private isSeenAt(level: Level, at: { x: number; z: number }): boolean {
+    const col = Math.floor(at.x / level.cellSize);
+    const row = level.rows - 1 - Math.floor(at.z / level.cellSize);
+    return isFloor(level, col, row) && this.seen[row * level.cols + col] === 1;
   }
 
   private toggleLarge() {
@@ -327,6 +357,11 @@ export class Minimap {
       ctx.fillStyle = cfg.colors.exit;
       dot(toMap(this.exit.x, this.exit.z), cfg.exitDiameterPx);
       ctx.restore();
+    }
+
+    if (this.key) {
+      ctx.fillStyle = DEV_CONFIG.keyMarker.color;
+      dot(toMap(this.key.x, this.key.z), DEV_CONFIG.keyMarker.diameterPx);
     }
 
     if (creature) {

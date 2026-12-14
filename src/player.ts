@@ -6,6 +6,7 @@ import { Tools } from '@babylonjs/core/Misc/tools';
 // Side effect: registers the collision coordinator that moveWithCollisions needs.
 import '@babylonjs/core/Collisions/collisionCoordinator';
 import { PLAYER_CONFIG } from './config/player';
+import { dev } from './dev/devSettings';
 import { CONTROLS_CONFIG } from './config/controls';
 
 /**
@@ -110,7 +111,8 @@ export class PlayerController {
         const cos = Math.cos(this.yaw);
         const move = new Vector3(sin * forward + cos * strafe, 0, cos * forward - sin * strafe);
         move.normalize().scaleInPlace(PLAYER_CONFIG.walkSpeed * dt);
-        this.body.moveWithCollisions(move);
+        if (dev.walkThroughWalls) this.body.position.addInPlace(move);
+        else this.body.moveWithCollisions(move);
         this.body.position.y = PLAYER_CONFIG.eyeHeight / 2;
       }
     }

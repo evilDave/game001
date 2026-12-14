@@ -265,6 +265,11 @@ export class Creature {
     return this.floorCells[Math.floor(this.random() * this.floorCells.length)];
   }
 
+  /** Show or hide its body (for testing without it). */
+  setVisible(visible: boolean) {
+    this.body.root.setEnabled(visible);
+  }
+
   /** Place the body, and pose it for how far into the current step it is. */
   private syncBody() {
     const { stepLengthMetres, snapShare } = CREATURE_CONFIG.walk;

@@ -20,6 +20,7 @@ import type { CreatureSounds } from './audio/creatureSounds';
 import type { KeySounds } from './audio/keySounds';
 import { KeyGlitch } from './keyGlitch';
 import { hasLineOfSight } from './level/sight';
+import { dev } from './dev/devSettings';
 
 /**
  * One round of the game: office objects are scattered over the floor, and one of them, which
@@ -100,7 +101,13 @@ export class EscapeRound {
   update(dt: number) {
     if (this.finished) return;
     const active = this.player.isActive;
-    if (active) {
+    // The creature can be taken out of the game from the dev menu.
+    const creatureOn = dev.creature;
+    this.creature.setVisible(creatureOn);
+    if (active && !creatureOn) {
+      this.elapsedSeconds += dt;
+      this.sounds.update(dt, Infinity, false, this.creature.metresWalked, false);
+    } else if (active) {
       this.elapsedSeconds += dt;
       const player = this.player.position;
       const spotted = this.creature.update(dt, player);
@@ -115,7 +122,10 @@ export class EscapeRound {
         this.creature.isHunting,
       );
     }
-    this.minimap.update(this.creature.location);
+    if (dev.revealMap) this.minimap.revealAll();
+    const key = this.keyProp;
+    this.minimap.showKey(dev.showKey && key && !this.hasKey ? key : undefined);
+    this.minimap.update(creatureOn ? this.creature.location : undefined);
     this.updateKey(dt);
     this.hud.update(dt);
     this.hud.showPrompt(active && this.aimedProp() !== undefined);
@@ -136,6 +146,7 @@ export class EscapeRound {
     const creature = this.creature.location;
     if (
       active &&
+      creatureOn &&
       Math.hypot(x - creature.x, z - creature.z) < CREATURE_CONFIG.catchDistanceMetres
     ) {
       this.end();
@@ -165,6 +176,11 @@ export class EscapeRound {
     const clearView = hasLineOfSight(this.level, player, key);
     this.keySounds.update(dt, true, distance, clearView);
     if (glitched) this.keySounds.glitch();
+  }
+
+  /** Make the key's object glitch now (a dev menu aid). */
+  glitchKey() {
+    this.keyGlitch.glitchNow();
   }
 
   /** Look closer at the object in the middle of the view (left click, or the touch button). */

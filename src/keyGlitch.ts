@@ -100,8 +100,14 @@ export class KeyGlitch {
     this.glitchLeft = glitch.durationSeconds;
     this.untilStep = glitch.stepSeconds;
     for (const ghost of this.ghosts) ghost.isVisible = true;
+    for (const material of this.ghostMaterials) material.alpha = glitch.ghostAlpha;
     this.jump(yawRadians);
     return true;
+  }
+
+  /** Glitch at the next update, instead of waiting (for testing). */
+  glitchNow() {
+    if (this.glitchLeft <= 0) this.untilGlitch = 0;
   }
 
   /** One random state of the glitch. */

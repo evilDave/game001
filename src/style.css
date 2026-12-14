@@ -208,3 +208,119 @@ body.touch-mode #minimap {
   top: 50%;
   transform: translate(-50%, -50%);
 }
+
+/* The hidden development menu (design decision 28). */
+#dev-button {
+  position: absolute;
+  right: 1em;
+  bottom: 1em;
+  padding: 0.3em 0.9em;
+  font: inherit;
+  font-size: 0.85rem;
+  color: inherit;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(232, 226, 200, 0.5);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+#dev-menu {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(440px, 100vw);
+  box-sizing: border-box;
+  padding: 0.8em 1em 1.5em;
+  overflow-y: auto;
+  /* The page blocks touch scrolling; the menu needs it. */
+  touch-action: pan-y;
+  background: rgba(14, 12, 8, 0.96);
+  border-left: 1px solid rgba(232, 226, 200, 0.25);
+  color: #e8e2c8;
+  font-family: system-ui, sans-serif;
+  font-size: 0.85rem;
+  user-select: none;
+}
+
+#dev-menu h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+#dev-menu h3 {
+  margin: 1.1em 0 0.4em;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  opacity: 0.6;
+}
+
+#dev-menu button,
+#dev-menu select {
+  font: inherit;
+  color: inherit;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(232, 226, 200, 0.4);
+  border-radius: 4px;
+  padding: 0.25em 0.7em;
+  cursor: pointer;
+}
+
+#dev-menu select {
+  max-width: 100%;
+}
+
+#dev-menu select option {
+  background: #1a1710;
+}
+
+.dev-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.dev-row {
+  display: grid;
+  grid-template-columns: 1fr 9em 4.5em;
+  gap: 0.6em;
+  align-items: center;
+  margin: 0.3em 0;
+}
+
+.dev-row > * {
+  min-width: 0;
+}
+
+.dev-row > :nth-child(2):last-child {
+  grid-column: 2 / 4;
+  justify-self: start;
+}
+
+.dev-check {
+  display: flex;
+  gap: 0.5em;
+  cursor: pointer;
+}
+
+.dev-value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.dev-changed {
+  color: #ffd060;
+  font-weight: 600;
+}
+
+.dev-footer {
+  margin-top: 1.5em;
+  padding-top: 1em;
+  border-top: 1px solid rgba(232, 226, 200, 0.2);
+}
+
+.dev-note {
+  margin: 0.6em 0 0;
+  opacity: 0.6;
+}
