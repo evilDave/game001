@@ -8,10 +8,10 @@ import { Tools } from '@babylonjs/core/Misc/tools';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { buildLevel, LevelMaterials, type BuiltLevel } from './level/buildLevel';
 import { cellCenter, facingToYaw, parseLevel, type Level } from './level/level';
-import { mapById } from './level/maps';
-import { GENERATION_CONFIG } from './config/generation';
+import { generatedMap, mapById, type SeededMap } from './level/maps';
+import { GENERATION_CONFIG, MULTIPLAYER_GENERATION_CONFIG } from './config/generation';
 import { DEFAULT_THEME } from './config/theme';
-import { createRandom } from './random';
+import { createRandom, randomSeed } from './random';
 import { PlayerController } from './player';
 import { RoomHum } from './audio/roomHum';
 import { CreatureSounds } from './audio/creatureSounds';
@@ -144,11 +144,16 @@ let level: Level;
 let built: BuiltLevel | undefined;
 const spawnOf = (l: Level) => ({ ...cellCenter(l, l.spawn), yaw: facingToYaw(l.spawn.facing) });
 
-/** Make a fresh map (the one chosen in the dev menu, standard otherwise), build it, and start a round on it with the player at its start. */
-function newRound() {
-  const random = createRandom(Math.floor(Math.random() * 2 ** 32));
+/**
+ * Make a map, build it, and start a round on it with the player at its start. The map is `seeded`
+ * if given (the same seed and settings always give the same map and objects), otherwise a fresh
+ * one of the kind chosen in the dev menu (standard if none).
+ */
+function newRound(seeded?: SeededMap) {
+  const random = createRandom(seeded?.seed ?? randomSeed());
   built?.dispose();
-  level = parseLevel(mapById(dev.mapId).make(random));
+  const make = seeded ? generatedMap(seeded.settings) : mapById(dev.mapId).make;
+  level = parseLevel(make(random));
   built = buildLevel(scene, level, materials, random);
   player.reset(spawnOf(level));
   setWhite(0);
@@ -244,14 +249,19 @@ function play(withCreature: boolean) {
   enterGame();
 }
 
-/** Start a multiplayer round. It is played without the creature. */
-function newMultiplayerRound() {
-  newRound();
+/**
+ * Start a multiplayer round on `seeded`, by default a fresh multiplayer map. It is played without
+ * the creature.
+ */
+function newMultiplayerRound(
+  seeded: SeededMap = { seed: randomSeed(), settings: MULTIPLAYER_GENERATION_CONFIG },
+) {
+  newRound(seeded);
   round.setWithCreature(false);
   started = true;
 }
 
-const devMenu = new DevMenu({ newRound, glitchKey: () => round.glitchKey() });
+const devMenu = new DevMenu({ newRound: () => newRound(), glitchKey: () => round.glitchKey() });
 // Quick taps on the title by touch show or hide the dev button: each tap waits a moment for
 // another before starting the game, so they can be counted. Mouse clicks start it at once.
 let titleTaps = 0;

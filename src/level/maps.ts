@@ -1,4 +1,4 @@
-import { GENERATION_CONFIG } from '../config/generation';
+import { GENERATION_CONFIG, type GenerationConfig } from '../config/generation';
 import type { Random } from '../random';
 import { generateLevel } from './generate';
 import type { LevelDefinition } from './level';
@@ -15,11 +15,27 @@ export interface MapChoice {
   make: (random: Random) => LevelDefinition;
 }
 
+/**
+ * A generated map, fixed by a seed and the settings it is generated from: the same pair always
+ * gives the same map. A multiplayer host sends it to every guest so they all play the same one.
+ */
+export interface SeededMap {
+  /** Seeds the round's random numbers: the map, then the objects and which one is the key. */
+  seed: number;
+  settings: GenerationConfig;
+}
+
+/** Make a generated Level 0 map from `settings`. */
+export const generatedMap =
+  (settings: GenerationConfig) =>
+  (random: Random): LevelDefinition =>
+    generateLevel('Level 0', settings, random);
+
 export const MAPS: MapChoice[] = [
   {
     id: 'standard',
     name: 'Standard (random each round)',
-    make: (random) => generateLevel('Level 0', GENERATION_CONFIG, random),
+    make: generatedMap(GENERATION_CONFIG),
   },
   { id: 'test', name: 'Small test map', make: (random) => withRandomSpawn(TEST_LEVEL, random) },
   {

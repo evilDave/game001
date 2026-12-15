@@ -1,9 +1,7 @@
-import type { GENERATION_CONFIG } from '../config/generation';
+import type { GenerationConfig } from '../config/generation';
 import type { Random } from '../random';
 import type { LevelDefinition } from './level';
 import { STEPS, withRandomSpawn } from './randomSpawn';
-
-type GenerationConfig = typeof GENERATION_CONFIG;
 
 interface Rect {
   col: number;

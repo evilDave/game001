@@ -51,3 +51,21 @@ export const GENERATION_CONFIG = {
     darkPatchKeepShare: 0.15,
   },
 };
+
+/** The settings a map is generated from. A multiplayer host sends these to every guest. */
+export type GenerationConfig = typeof GENERATION_CONFIG;
+
+/**
+ * The multiplayer map: about half the open floor of the standard one (40 by 40 cells against 56
+ * by 56), with at most 20 rooms, so a few friends find each other. Anything not set here is as in
+ * GENERATION_CONFIG; to be tuned in play-testing.
+ */
+export const MULTIPLAYER_GENERATION_CONFIG: GenerationConfig = {
+  ...GENERATION_CONFIG,
+  widthCells: 40,
+  depthCells: 40,
+  rooms: { ...GENERATION_CONFIG.rooms, count: 20 },
+  openAreas: { ...GENERATION_CONFIG.openAreas, count: 2 },
+  corridors: { ...GENERATION_CONFIG.corridors, deadEnds: 7 },
+  lights: { ...GENERATION_CONFIG.lights, darkPatches: 3 },
+};

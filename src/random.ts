@@ -11,3 +11,8 @@ export function createRandom(seed: number): Random {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
+
+/** A fresh seed for createRandom, different every time: any whole number from 0 to 2^32 - 1. */
+export function randomSeed(): number {
+  return Math.floor(Math.random() * 2 ** 32);
+}
