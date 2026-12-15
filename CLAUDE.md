@@ -32,7 +32,22 @@ bypass them with `--no-verify`.
 - For larger design questions, record the decisions and the reasoning behind them in the repo.
 - Use [OpenSpec](https://github.com/Fission-AI/OpenSpec) for this when it is needed. It is set up
   in `openspec/` (changes in `openspec/changes/`, agreed specs in `openspec/specs/`); its skills
-  are in `.agents/skills/`.
+  are in `.agents/skills/`, and its project guidance in `openspec/config.yaml`. It is a dev
+  dependency, not installed globally: where its skills say `openspec ...`, run `npx openspec ...`.
+
+## Current work: multiplayer
+
+Multiplayer is planned and agreed with the owner, and is being built. The plan is the OpenSpec
+change [openspec/changes/add-multiplayer](openspec/changes/add-multiplayer/): `proposal.md` (what
+and why), `specs/` (requirements with scenarios), `design.md` (how, and why), `tasks.md` (the
+work, in order, with progress as ticked boxes).
+
+- To continue it, use the `openspec-apply-change` skill on `add-multiplayer`. Start at the first
+  unticked task, unless the owner names another.
+- The feature as planned is confirmed: build its tasks without asking again. Anything the plan
+  does not cover, or that would change it, is a new decision: ask first, as above.
+- Task 8.1 needs the owner (a Cloudflare account and secrets). Everything before group 8 runs
+  locally.
 
 ### Workflow
 

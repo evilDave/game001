@@ -1,33 +1,24 @@
 schema: spec-driven
 skillsScope: project
 
-# Project context (optional)
-# Add only constraints that should guide OpenSpec artifacts and workflows.
-# Include constraints an agent cannot infer by reading the code.
-# Keep general project documentation and discoverable codebase facts out.
-# Example:
-#   context: |
-#     Designs and tasks must cover Windows, macOS, and Linux
-#     Write all artifacts in Spanish
+# Project context: constraints for every artifact and workflow that agents cannot read from the
+# code. General project rules are in CLAUDE.md.
+context: |
+  The project has no automated test runner. Each task is verified by the check its own
+  description names (a command, or something to try by hand, usually with two browser windows
+  on the local dev server). Do not add a test library without asking the owner first.
+  docs/design.md is the living design document. Specs here hold requirements; docs/design.md
+  holds the decisions that are built, in plain language, with their reasons.
 
-# Per-artifact rules (optional)
-# Add custom rules for specific artifacts.
-# Example:
-#   rules:
-#     proposal:
-#       - Keep proposals under 500 words
-#       - Always state what is out of scope
-#     tasks:
-#       - Break tasks into chunks of max 2 hours
-
-# Per-operation guidance (optional)
-# Add advisory guidance for how apply and archive work should be conducted.
-# This is separate from artifact rules above.
-# Example:
-#   operations:
-#     apply:
-#       guidance:
-#         - Keep test summaries concise
-#     archive:
-#       guidance:
-#         - Summarize the archive outcome before finishing
+operations:
+  apply:
+    guidance:
+      - Before starting, read CLAUDE.md and docs/design.md as well as the change's own files.
+      - Tick a task's box in the same commit as its work, and commit at the end of each coherent
+        piece of work (usually a task or a few small related tasks), with lint, typecheck and
+        format:check passing. Never push; the owner pushes.
+      - If building shows that a decision in design.md or a requirement in the specs is wrong or
+        incomplete, stop and ask the owner, then update design.md or the spec in the same commit
+        as the code that follows from it.
+      - Ask the owner before adding any dependency not already named in design.md, and before any
+        step that needs their accounts or secrets (task 8.1).

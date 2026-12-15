@@ -1,7 +1,18 @@
 # Tasks
 
 Each group ends in something that can be tried. Until group 8, everything runs on the developer's
-machine with two browser windows.
+machine with two browser windows. Where code goes is in design.md decision 14.
+
+**Order.** Groups 1 and 2 come first; everything else builds on them. After that the work splits
+into three strands that touch different files:
+
+- **Server:** group 3, then group 7 (7.6 also needs the round results from 6.6).
+- **Game, needing the server:** group 4, then 5.2, 5.3, 5.5 and 5.6, then 6.3 to 6.7.
+- **Game, needing no network at all:** 5.1, 5.4, 5.7, 6.1 and 6.2 can be done at any point, even
+  before group 1.
+
+Group 8 needs the owner (8.1) and is worth doing once a game can be played locally. Group 9 is
+last.
 
 ## 1. Hosting and tools
 

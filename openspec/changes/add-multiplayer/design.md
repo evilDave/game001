@@ -129,19 +129,22 @@ the server with a cryptographic random source: about 3.7 thousand million millio
 With the limit on wrong guesses per address and the host's approval, that is far more than
 enough. The list lives on the server only; the game sends whatever was typed. The link is the
 game's address with `?join=` and the words joined by hyphens. The list is Creative Commons
-Attribution, so the README carries its credit line.
+Attribution, so the README carries its credit line. Source:
+<https://www.eff.org/deeplinks/2016/07/new-wordlists-random-passphrases> (the file
+`eff_short_wordlist_1.txt`; each line is four dice digits, a tab, then the word). Check the word
+count and the licence against the source when adding it.
 
 ### 9. Hosting: Cloudflare Workers with Durable Objects
 
 Confirmed by the owner on 15 December 2026, at least for this version.
 
 One small object per running game holds its players and forwards their messages; one more holds
-the list of games, the block list, the switch, the log and the rate-limit counters, in its
+the list of games, the block list, the switch, the history and the rate-limit counters, in its
 built-in SQLite storage. The same deployment serves the game's files, so the game, the server and
 the admin page share one address and need no cross-site setup.
 
 Why it fits the provisos: free with no card; never sleeps; deploys from GitHub Actions with one
-step; storage for the log is included; the server is TypeScript like the game.
+step; storage for the history is included; the server is TypeScript like the game.
 
 Free limits, as documented in December 2026: 100,000 requests a day with 20 incoming messages
 counting as one request, and 13,000 GB-seconds of running time a day. At 10 position updates a
@@ -213,6 +216,26 @@ rate, smoothing, touch distance, figure sizes and colours, notice timings, texts
 matching config file for the server (limits, rate limits, retention days, code length). The
 multiplayer map preset sits beside the standard one in `src/config/generation.ts`.
 
+### 14. Where the code goes
+
+A starting layout, so work on different parts fits together. It may change as building shows
+what works; if it does, update this section in the same commit.
+
+| Path                        | What                                                                                                               |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `shared/`                   | Code used by both the game and the server: the message types and protocol version. No browser or Cloudflare APIs.  |
+| `server/`                   | The Cloudflare Worker: entry point, per-game object, registry object (history, blocks, switch, limits), admin API. |
+| `server/config.ts`          | The server's settings (decision 13).                                                                               |
+| `server/words.ts`           | The EFF short word list, as data.                                                                                  |
+| `wrangler.jsonc`            | Cloudflare's settings for the Worker, its objects, and serving `dist/` as the game's files.                        |
+| `src/net/`                  | The game's side of the connection: the transport interface and its WebSocket implementation (decision 2).          |
+| `src/multiplayer/`          | Multiplayer game code: session (start, join, notices), other players' figures, round rules (decision 5).           |
+| `src/config/multiplayer.ts` | The game's multiplayer settings and texts (decision 13).                                                           |
+| `admin.html`, `src/admin/`  | The admin page, built by Vite as a second page beside `index.html` and served at `/admin`.                         |
+
+The host's rule-deciding module in `src/multiplayer/` has no rendering in it, so it can move to
+the server later (decision 2).
+
 ## Risks / Trade-offs
 
 - **A dropped host ends the game for everyone** → accepted for the first version; decision 2
@@ -245,6 +268,9 @@ Rollback: Cloudflare keeps earlier versions and can switch back to one; the GitH
 unaffected throughout.
 
 ## Open Questions
+
+- While planning, the owner said they had further multiplayer questions of their own, not yet
+  raised. Ask whether they still want to before building far.
 
 - What happens to the GitHub Pages site once the Cloudflare one is proven: retire it, or keep it
   as a single-player copy?
