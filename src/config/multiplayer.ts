@@ -76,6 +76,18 @@ export const MULTIPLAYER_CONFIG = {
      */
     lightHeightMetres: 1.2,
   },
+  /**
+   * Another player on the small and large maps: a dot in their figure's colour, shown only while
+   * they stand on a cell this player has already seen.
+   */
+  mapDot: {
+    /** Diameter, CSS pixels. */
+    diameterPx: 7,
+    /** The ring around the dot, so dark colours show on the dark map. */
+    outlineColor: 'rgba(255, 255, 255, 0.85)',
+    /** Width of the ring, CSS pixels. */
+    outlinePx: 1.5,
+  },
   /** The name above another player's figure, always turned to face the viewer. */
   nameSign: {
     /** Height of the sign, metres, when near. */

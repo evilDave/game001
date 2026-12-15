@@ -324,15 +324,16 @@ const devLights = new DevLights();
 engine.runRenderLoop(() => {
   const dt = Math.min(engine.getDeltaTime() / 1000, RENDERING_CONFIG.maxFrameTimeSeconds);
   player.update(dt);
-  round.update(dt);
   const session = lobby.session;
-  if (session?.inGame && started && !roundOver) {
-    const pose = { ...player.position, yaw: player.yawRadians };
-    poseSender.update(dt, pose, (p) => session.sendPose(p));
-  }
   if (session?.inGame) {
     const view = player.position;
     otherPlayers.update(performance.now() / 1000, session.players, built?.lighting, view.x, view.z);
+  }
+  minimap.setOthers(otherPlayers.drawn);
+  round.update(dt);
+  if (session?.inGame && started && !roundOver) {
+    const pose = { ...player.position, yaw: player.yawRadians };
+    poseSender.update(dt, pose, (p) => session.sendPose(p));
   }
   devLights.update(round.keyReadout);
   scene.render();

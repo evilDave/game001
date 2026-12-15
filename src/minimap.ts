@@ -4,6 +4,8 @@ import { MINIMAP_CONFIG } from './config/minimap';
 import { GENERATION_CONFIG } from './config/generation';
 import { CONTROLS_CONFIG } from './config/controls';
 import { CREATURE_CONFIG } from './config/creature';
+import { MULTIPLAYER_CONFIG } from './config/multiplayer';
+import type { OtherOnMap } from './multiplayer/otherPlayers';
 import { DEV_CONFIG } from './config/dev';
 import { cellCenter, isFloor, type Level } from './level/level';
 import { hasLineOfSight } from './level/sight';
@@ -57,6 +59,8 @@ export class Minimap {
   private key: { x: number; z: number } | undefined;
   /** Whether every cell has been revealed (a dev menu aid). */
   private allRevealed = false;
+  /** The other players in a multiplayer game, set each frame. */
+  private others: readonly OtherOnMap[] = [];
   private largeOpen = false;
 
   constructor(
@@ -125,6 +129,14 @@ export class Minimap {
   }
 
   /**
+   * Where the other players in a multiplayer game stand now: each shows as a dot in their colour,
+   * but only while they stand on a cell already seen.
+   */
+  setOthers(others: readonly OtherOnMap[]) {
+    this.others = others;
+  }
+
+  /**
    * Record where the player stands and redraw the maps, with the creature at `creature` (not
    * shown if undefined).
    */
@@ -141,6 +153,7 @@ export class Minimap {
     }
     this.revealOnScreen(level);
     const shownCreature = creature && this.isSeenAt(level, creature) ? creature : undefined;
+    const shownOthers = this.others.filter((other) => this.isSeenAt(level, other));
 
     const { corner, large } = MINIMAP_CONFIG;
     this.draw(
@@ -149,10 +162,18 @@ export class Minimap {
       corner.diameterPx,
       corner.viewRadiusMetres,
       shownCreature,
+      shownOthers,
     );
     if (this.largeOpen) {
       const diameter = Math.min(window.innerWidth, window.innerHeight) * large.screenShare;
-      this.draw(this.large, this.largeCtx, diameter, large.viewRadiusMetres, shownCreature);
+      this.draw(
+        this.large,
+        this.largeCtx,
+        diameter,
+        large.viewRadiusMetres,
+        shownCreature,
+        shownOthers,
+      );
     }
   }
 
@@ -290,6 +311,7 @@ export class Minimap {
     diameterCss: number,
     viewRadiusMetres: number,
     creature: { x: number; z: number } | undefined,
+    others: readonly OtherOnMap[],
   ) {
     const level = this.level;
     if (!level) return;
@@ -362,6 +384,15 @@ export class Minimap {
     if (this.key) {
       ctx.fillStyle = DEV_CONFIG.keyMarker.color;
       dot(toMap(this.key.x, this.key.z), DEV_CONFIG.keyMarker.diameterPx);
+    }
+
+    const { mapDot } = MULTIPLAYER_CONFIG;
+    ctx.strokeStyle = mapDot.outlineColor;
+    ctx.lineWidth = mapDot.outlinePx * dpr;
+    for (const other of others) {
+      ctx.fillStyle = other.color;
+      dot(toMap(other.x, other.z), mapDot.diameterPx);
+      ctx.stroke();
     }
 
     if (creature) {
