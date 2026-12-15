@@ -4,7 +4,8 @@ Each group ends in something that can be tried. Until group 8, everything runs o
 machine with two browser windows. Where code goes is in design.md decision 14.
 
 **Order.** Groups 1 and 2 come first; everything else builds on them. After that the work splits
-into three strands that touch different files:
+into three strands that touch different files (worked one at a time for now: one agent on `main`,
+see CLAUDE.md):
 
 - **Server:** group 3, then group 7 (7.6 also needs the round results from 6.6).
 - **Game, needing the server:** group 4, then 5.2, 5.3, 5.5 and 5.6, then 6.3 to 6.7.

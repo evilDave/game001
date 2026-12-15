@@ -51,7 +51,8 @@ work, in order, with progress as ticked boxes).
 
 ### Workflow
 
-- Work directly on `main`. No branches or git worktrees for now.
+- Work directly on `main`. No branches or git worktrees for now, and only one agent working on
+  the repo at a time.
 - Do not use subagents. Do the work in the main session.
 - Committing is fine, but **never push to GitHub** unless the user explicitly asks in that
   moment. Leave pushing to the user. Pushes to `main` will deploy the game (GitHub Pages), so
