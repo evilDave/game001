@@ -73,6 +73,8 @@ export class DevMenu {
     });
     window.addEventListener('keydown', (e) => {
       if (e.key.length !== 1) return;
+      // Typing a name or an invite code is not typing the dev sequence.
+      if (e.target instanceof HTMLInputElement) return;
       const sequence = DEV_CONFIG.unlockSequence;
       this.typed = (this.typed + e.key.toLowerCase()).slice(-sequence.length);
       if (this.typed === sequence) {

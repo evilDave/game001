@@ -30,6 +30,8 @@ import { TOUCH_CONFIG } from './config/touch';
 import { DEV_CONFIG } from './config/dev';
 import { DevMenu } from './dev/devMenu';
 import { DevLights } from './dev/devLights';
+import { Lobby } from './multiplayer/lobby';
+import { MULTIPLAYER_CONFIG } from './config/multiplayer';
 
 const canvas = document.getElementById('renderCanvas') as HTMLCanvasElement;
 const overlay = document.getElementById('overlay') as HTMLElement;
@@ -154,6 +156,30 @@ function newRound() {
   started = false;
   refresh();
 }
+const lobby = new Lobby({
+  hostStarted: () => {
+    newMultiplayerRound();
+    enterGame();
+  },
+  // A guest may have waited a while for the host, so the browser no longer counts their click as
+  // a reason to capture the mouse: they click once more to enter.
+  guestAccepted: () => {
+    newMultiplayerRound();
+    refresh();
+  },
+  leftGame: () => {
+    roundOver = true;
+    document.exitPointerLock();
+    leaveTouchPlay();
+  },
+  backToStart: () => {
+    roundOver = false;
+    endScreen.hidden = true;
+    newRound();
+  },
+  notice: (text) => hud.showMessage(text, MULTIPLAYER_CONFIG.noticeSeconds),
+});
+
 newRound();
 
 /** Show the start screen and play the hum to match whether the player is in the game. */
@@ -161,6 +187,8 @@ function refresh() {
   const active = player.isActive;
   overlay.hidden = active || roundOver || escaping;
   playChoice.hidden = started;
+  // The pause screen of a multiplayer game shows the host the invite code.
+  lobby.showInvite(started && !overlay.hidden);
   if (active) hum.start();
   else if (!escaping) hum.pause();
   // The creature's and the key's sounds play through the hum's audio, so they pause with it.
@@ -190,6 +218,7 @@ function enterGame() {
   const touch = hasTouch && lastPointerType === 'touch';
   document.body.classList.toggle('touch-mode', touch);
   hud.setTouchMode(touch);
+  lobby.setTouchMode(touch);
   if (touch) {
     if (TOUCH_CONFIG.fullscreen && !document.fullscreenElement) {
       document.documentElement.requestFullscreen?.().catch(() => {
@@ -213,6 +242,13 @@ function play(withCreature: boolean) {
   round.setWithCreature(withCreature);
   started = true;
   enterGame();
+}
+
+/** Start a multiplayer round. It is played without the creature. */
+function newMultiplayerRound() {
+  newRound();
+  round.setWithCreature(false);
+  started = true;
 }
 
 const devMenu = new DevMenu({ newRound, glitchKey: () => round.glitchKey() });

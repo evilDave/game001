@@ -375,3 +375,111 @@ body.touch-mode #minimap {
   font-variant-numeric: tabular-nums;
   opacity: 0.8;
 }
+
+/* Multiplayer: the start screen's part, the join, waiting and message screens (lobby.ts). */
+.multiplayer-choice {
+  margin: 0.4em 0 1em;
+  padding-top: 1em;
+  border-top: 1px solid rgba(232, 226, 200, 0.25);
+}
+
+.multiplayer-choice .play-choice {
+  margin: 0.8em 0 0.4em;
+}
+
+.screen .section-title {
+  font-size: 1.1rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3em;
+  margin: 0.6em 0;
+  font-size: 0.9rem;
+}
+
+.field input {
+  width: min(18em, 80vw);
+  padding: 0.45em 0.7em;
+  font: inherit;
+  font-size: 1rem;
+  text-align: center;
+  color: inherit;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(232, 226, 200, 0.6);
+  border-radius: 4px;
+  cursor: text;
+  user-select: text;
+  -webkit-user-select: text;
+  /* The page blocks touch gestures; a text field needs them to place the cursor. */
+  touch-action: manipulation;
+}
+
+.screen .status {
+  max-width: 32em;
+  font-size: 0.95rem;
+  color: #ffd890;
+  /* A link to copy by hand can be long. */
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.play-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* The lobby's screens take the start screen's place. */
+.lobby {
+  cursor: default;
+}
+
+body.lobby-open #overlay {
+  visibility: hidden;
+}
+
+/* The host's invite code and link, on the pause screen. */
+#invite {
+  margin: 0.6em 0 1.2em;
+}
+
+#invite-code {
+  font-size: 1.15rem;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* The host's notice that someone wants to join: over the game and over the pause screen. */
+#join-notice {
+  position: fixed;
+  top: calc(1em + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1;
+  padding: 0.6em 1.2em 0.8em;
+  text-align: center;
+  color: #e8e2c8;
+  font-family: system-ui, sans-serif;
+  background: rgba(14, 12, 8, 0.85);
+  border: 1px solid rgba(232, 226, 200, 0.4);
+  border-radius: 6px;
+}
+
+#join-notice p {
+  margin: 0 0 0.6em;
+  font-size: 1.1rem;
+}
+
+.join-notice-buttons {
+  display: flex;
+  justify-content: center;
+  gap: 0.8em;
+}
+
+/* By touch the buttons are bigger, for thumbs. */
+#join-notice.touch .play-button {
+  padding: 0.7em 1.8em;
+}

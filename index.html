@@ -34,12 +34,74 @@
     </div>
     <div id="overlay" class="screen">
       <p id="enter-title" class="title"></p>
-      <div id="play-choice" class="play-choice">
-        <button id="play" class="play-button" type="button"></button>
-        <button id="play-without" class="play-button" type="button"></button>
+      <div id="play-choice">
+        <div class="play-choice">
+          <button id="play" class="play-button" type="button"></button>
+          <button id="play-without" class="play-button" type="button"></button>
+        </div>
+        <div class="multiplayer-choice">
+          <p id="mp-heading" class="section-title"></p>
+          <label class="field">
+            <span id="mp-name-label"></span>
+            <input id="mp-name" type="text" autocomplete="nickname" spellcheck="false" />
+          </label>
+          <div class="play-choice">
+            <button id="mp-start" class="play-button" type="button"></button>
+            <button id="mp-join" class="play-button" type="button"></button>
+          </div>
+          <p id="mp-start-status" class="status" hidden></p>
+        </div>
+      </div>
+      <div id="invite" hidden>
+        <p id="invite-code"></p>
+        <button id="invite-copy" class="play-button" type="button"></button>
+        <p id="invite-copied" class="status" hidden></p>
       </div>
       <div id="enter-hints"></div>
       <button id="dev-button" type="button" hidden>Dev</button>
+    </div>
+    <div id="join-screen" class="screen lobby" hidden>
+      <form id="join-form">
+        <p id="join-title" class="title"></p>
+        <label class="field">
+          <span id="join-name-label"></span>
+          <input id="join-name" type="text" autocomplete="nickname" spellcheck="false" />
+        </label>
+        <label class="field">
+          <span id="join-code-label"></span>
+          <input
+            id="join-code"
+            type="text"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+          />
+        </label>
+        <p id="join-error" class="status" hidden></p>
+        <div class="play-choice">
+          <button id="join-ask" class="play-button" type="submit"></button>
+          <button id="join-back" class="play-button" type="button"></button>
+        </div>
+      </form>
+    </div>
+    <div id="waiting-screen" class="screen lobby" hidden>
+      <p id="waiting-text" class="title"></p>
+      <div class="play-choice">
+        <button id="waiting-cancel" class="play-button" type="button"></button>
+      </div>
+    </div>
+    <div id="mp-message-screen" class="screen lobby" hidden>
+      <p id="mp-message" class="title"></p>
+      <div class="play-choice">
+        <button id="mp-message-ok" class="play-button" type="button"></button>
+      </div>
+    </div>
+    <div id="join-notice" hidden>
+      <p id="join-notice-text"></p>
+      <div class="join-notice-buttons">
+        <button id="join-yes" class="play-button" type="button"></button>
+        <button id="join-no" class="play-button" type="button"></button>
+      </div>
     </div>
     <div id="dev-menu" hidden></div>
     <script type="module" src="/src/main.ts"></script>

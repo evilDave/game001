@@ -56,21 +56,21 @@ last.
 
 ## 4. Starting and joining in the game
 
-- [ ] 4.1 Add the name field and the start-multiplayer and join controls to the start screen,
+- [x] 4.1 Add the name field and the start-multiplayer and join controls to the start screen,
       with texts in config and the name remembered in the browser; verify single-player still
       starts as before and an empty name is refused
-- [ ] 4.2 Implement the host's start: create the game, enter a round, show the code and the
+- [x] 4.2 Implement the host's start: create the game, enter a round, show the code and the
       copy-link button on the pause screen; verify the copied link opens the join screen with the
       code filled in
-- [ ] 4.3 Implement the guest's join: send the request, show the waiting screen, handle accepted,
+- [x] 4.3 Implement the guest's join: send the request, show the waiting screen, handle accepted,
       refused, full, name taken, not found and cancelled; verify each message appears
-- [ ] 4.4 Implement the host's join notice with yes and no keys and touch buttons, queued one at a
+- [x] 4.4 Implement the host's join notice with yes and no keys and touch buttons, queued one at a
       time, without releasing the mouse; verify by accepting one player and refusing another
       while walking
-- [ ] 4.5 Show "multiplayer is not available" when the server cannot be reached, and the "host
+- [x] 4.5 Show "multiplayer is not available" when the server cannot be reached, and the "host
       left", "game stopped" and "removed" screens; verify with the local server stopped and by
       closing the host's window
-- [ ] 4.6 Record the session decisions in docs/design.md; verify they match
+- [x] 4.6 Record the session decisions in docs/design.md; verify they match
       specs/multiplayer-session/spec.md
 
 ## 5. A shared world
