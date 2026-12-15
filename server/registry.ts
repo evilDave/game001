@@ -1,0 +1,137 @@
+import { DurableObject } from 'cloudflare:workers';
+import type { Refusal } from '../shared/protocol';
+import { newCode } from './codes';
+import { SERVER_CONFIG } from './config';
+import type { Env } from './env';
+
+/** A limit on how often one address may do something (see SERVER_CONFIG.limits). */
+type LimitKind = keyof typeof SERVER_CONFIG.limits;
+
+/** The answer to a request to start or join: allowed, or refused with the reason. */
+export type Admission = { ok: true; code: string } | { ok: false; refused: Refusal };
+
+/**
+ * The one object for the whole server. It holds the list of running games and the limits per
+ * address, in its own SQLite storage. Later it also holds the block list, the "new games" switch
+ * and the history.
+ */
+export class Registry extends DurableObject<Env> {
+  private readonly sql: SqlStorage;
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    this.sql = ctx.storage.sql;
+    this.sql.exec(`
+      CREATE TABLE IF NOT EXISTS running_games (
+        code TEXT PRIMARY KEY,
+        started_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS attempts (
+        address TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS attempts_by_address ON attempts (address, kind, at);
+      CREATE TABLE IF NOT EXISTS lockouts (
+        address TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        until INTEGER NOT NULL,
+        PRIMARY KEY (address, kind)
+      );
+    `);
+  }
+
+  /** A player at `address` wants to start a game: give it a new code, or say why not. */
+  async startGame(address: string): Promise<Admission> {
+    if (this.lockedOut(address, 'gameStarts')) return { ok: false, refused: 'too-many-tries' };
+    if (this.runningCount() >= SERVER_CONFIG.maxRunningGames) {
+      await this.forgetDeadGames();
+      if (this.runningCount() >= SERVER_CONFIG.maxRunningGames) {
+        return { ok: false, refused: 'busy' };
+      }
+    }
+    this.recordAttempt(address, 'gameStarts');
+    let code: string;
+    do code = newCode();
+    while (this.isRunning(code));
+    this.sql.exec('INSERT INTO running_games (code, started_at) VALUES (?, ?)', code, Date.now());
+    return { ok: true, code };
+  }
+
+  /** A player at `address` typed `code` to join a game: is it a running game? */
+  findGame(address: string, code: string): Admission {
+    if (this.lockedOut(address, 'wrongCodes')) return { ok: false, refused: 'too-many-tries' };
+    if (this.isRunning(code)) return { ok: true, code };
+    this.recordAttempt(address, 'wrongCodes');
+    return { ok: false, refused: 'not-found' };
+  }
+
+  /** A game has ended: its code is free again. */
+  gameEnded(code: string): void {
+    this.sql.exec('DELETE FROM running_games WHERE code = ?', code);
+  }
+
+  private isRunning(code: string): boolean {
+    return this.sql.exec('SELECT 1 FROM running_games WHERE code = ?', code).toArray().length > 0;
+  }
+
+  private runningCount(): number {
+    return this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM running_games').one().n;
+  }
+
+  /**
+   * Drop games whose object no longer has a host, in case one ended without saying so (when the
+   * server is updated, for example).
+   */
+  private async forgetDeadGames(): Promise<void> {
+    const codes = this.sql
+      .exec<{ code: string }>('SELECT code FROM running_games')
+      .toArray()
+      .map((row) => row.code);
+    await Promise.all(
+      codes.map(async (code) => {
+        if (!(await this.env.GAMES.getByName(code).isRunning())) this.gameEnded(code);
+      }),
+    );
+  }
+
+  private lockedOut(address: string, kind: LimitKind): boolean {
+    const row = this.sql
+      .exec<{
+        until: number;
+      }>('SELECT until FROM lockouts WHERE address = ? AND kind = ?', address, kind)
+      .toArray()[0];
+    if (!row) return false;
+    if (row.until > Date.now()) return true;
+    this.sql.exec('DELETE FROM lockouts WHERE address = ? AND kind = ?', address, kind);
+    return false;
+  }
+
+  /** Count one try; once there are too many within the limit's time, lock the address out. */
+  private recordAttempt(address: string, kind: LimitKind): void {
+    const { max, windowSeconds, lockoutSeconds } = SERVER_CONFIG.limits[kind];
+    const now = Date.now();
+    const since = now - windowSeconds * 1000;
+    this.sql.exec(
+      'DELETE FROM attempts WHERE address = ? AND kind = ? AND at <= ?',
+      address,
+      kind,
+      since,
+    );
+    this.sql.exec('INSERT INTO attempts (address, kind, at) VALUES (?, ?, ?)', address, kind, now);
+    const count = this.sql
+      .exec<{
+        n: number;
+      }>('SELECT COUNT(*) AS n FROM attempts WHERE address = ? AND kind = ?', address, kind)
+      .one().n;
+    if (count >= max) {
+      this.sql.exec(
+        'INSERT OR REPLACE INTO lockouts (address, kind, until) VALUES (?, ?, ?)',
+        address,
+        kind,
+        now + lockoutSeconds * 1000,
+      );
+      this.sql.exec('DELETE FROM attempts WHERE address = ? AND kind = ?', address, kind);
+    }
+  }
+}

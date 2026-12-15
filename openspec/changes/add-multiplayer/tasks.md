@@ -34,24 +34,24 @@ last.
       server; verify both type-check against it
 - [x] 2.2 Add the multiplayer settings file `src/config/multiplayer.ts` and the server's config
       file, with units noted; verify no multiplayer number is written anywhere else
-- [ ] 2.3 Write the game's transport interface and its WebSocket implementation (connect, send,
+- [x] 2.3 Write the game's transport interface and its WebSocket implementation (connect, send,
       receive, connection lost, version mismatch); verify from the browser console that two
       windows exchange a test message through the local server
 
 ## 3. Games on the server
 
-- [ ] 3.1 Add the EFF short word list as server data, checking its word count and licence against
+- [x] 3.1 Add the EFF short word list as server data, checking its word count and licence against
       the source, with the credit line in README.md; verify generated codes are five listed words
-- [ ] 3.2 Implement starting a game: code generation, the game's own object, registering it in
+- [x] 3.2 Implement starting a game: code generation, the game's own object, registering it in
       the list of running games; verify a second start gets a different code
-- [ ] 3.3 Implement asking to join, the waiting list, the host's yes or no, the player limit and
+- [x] 3.3 Implement asking to join, the waiting list, the host's yes or no, the player limit and
       the unique-name rule; verify each refusal reason reaches the asking browser
-- [ ] 3.4 Implement forwarding: position updates to the other players, requests to the host,
+- [x] 3.4 Implement forwarding: position updates to the other players, requests to the host,
       host messages to one or all, each stamped with the sender's identity; verify a guest cannot
       send as the host
-- [ ] 3.5 Implement leaving: a guest's departure is announced, the host's departure ends the game
+- [x] 3.5 Implement leaving: a guest's departure is announced, the host's departure ends the game
       and frees its code; verify both by closing windows
-- [ ] 3.6 Implement the limits: wrong-code tries and game starts per address, message size,
+- [x] 3.6 Implement the limits: wrong-code tries and game starts per address, message size,
       malformed messages; verify each limit triggers with a script or the console
 
 ## 4. Starting and joining in the game

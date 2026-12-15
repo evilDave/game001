@@ -45,3 +45,10 @@ Every push to `main` runs lint, the formatting check, the typecheck and the buil
 Actions ([.github/workflows/deploy.yml](.github/workflows/deploy.yml)), then deploys the build to
 GitHub Pages at <https://evildave.github.io/game001/>. If any check fails, the live site is left as
 it was. A deploy can also be started by hand from the repository's Actions tab.
+
+## Credits
+
+Invite codes are drawn from the [EFF short word list](https://www.eff.org/deeplinks/2016/07/new-wordlists-random-passphrases)
+by the Electronic Frontier Foundation, used under the
+[Creative Commons Attribution 4.0 International licence](https://creativecommons.org/licenses/by/4.0/).
+One word ("yo-yo") is left out, as hyphens separate the words of a code.

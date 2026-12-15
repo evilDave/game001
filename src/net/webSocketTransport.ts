@@ -1,0 +1,95 @@
+import {
+  GAME_SOCKET_PATH,
+  PROTOCOL_VERSION,
+  SOCKET_PARAMS,
+  type ClientMessage,
+  type ServerMessage,
+} from '../../shared/protocol';
+import { MULTIPLAYER_CONFIG } from '../config/multiplayer';
+import type { ConnectionEnd, ConnectRequest, Transport } from './transport';
+
+/** Server messages after which the server closes the connection, having said why. */
+const FINAL_MESSAGES = new Set<ServerMessage['type']>(['refused', 'removed', 'game-over']);
+
+/** A connection to the game server over one WebSocket. */
+export class WebSocketTransport<P> implements Transport<P> {
+  private readonly socket: WebSocket;
+  private readonly messageListeners: ((message: ServerMessage<P>) => void)[] = [];
+  private readonly endListeners: ((why: ConnectionEnd) => void)[] = [];
+  private opened = false;
+  /** Set once the connection has ended, or once the reason it is about to end is known. */
+  private endReason: ConnectionEnd | undefined;
+  private ended = false;
+  private readonly connectTimer: ReturnType<typeof setTimeout>;
+
+  constructor(request: ConnectRequest) {
+    this.socket = new WebSocket(socketUrl(request));
+    this.connectTimer = setTimeout(() => {
+      if (!this.opened) this.finish('unreachable');
+    }, MULTIPLAYER_CONFIG.connection.connectTimeoutSeconds * 1000);
+    this.socket.addEventListener('open', () => {
+      this.opened = true;
+      clearTimeout(this.connectTimer);
+    });
+    this.socket.addEventListener('message', (event) => this.receive(event.data));
+    this.socket.addEventListener('close', () => {
+      this.finish(this.endReason ?? (this.opened ? 'lost' : 'unreachable'));
+    });
+  }
+
+  get isOpen(): boolean {
+    return this.socket.readyState === WebSocket.OPEN && !this.ended;
+  }
+
+  send(message: ClientMessage<P>): void {
+    if (this.isOpen) this.socket.send(JSON.stringify(message));
+  }
+
+  onMessage(listener: (message: ServerMessage<P>) => void): void {
+    this.messageListeners.push(listener);
+  }
+
+  onEnd(listener: (why: ConnectionEnd) => void): void {
+    this.endListeners.push(listener);
+  }
+
+  close(): void {
+    this.finish('closed');
+  }
+
+  private receive(data: unknown): void {
+    if (this.ended || typeof data !== 'string') return;
+    let message: ServerMessage<P>;
+    try {
+      message = JSON.parse(data) as ServerMessage<P>;
+    } catch {
+      return;
+    }
+    if (message.type === 'reload') {
+      this.finish('reload');
+      return;
+    }
+    if (FINAL_MESSAGES.has(message.type)) this.endReason = 'ended';
+    for (const listener of this.messageListeners) listener(message);
+  }
+
+  /** End the connection, telling the listeners why (only the first time). */
+  private finish(why: ConnectionEnd): void {
+    if (this.ended) return;
+    this.ended = true;
+    clearTimeout(this.connectTimer);
+    this.socket.close();
+    for (const listener of this.endListeners) listener(why);
+  }
+}
+
+/** The server's address for this request, on the same site as the game. */
+function socketUrl(request: ConnectRequest): string {
+  const url = new URL(GAME_SOCKET_PATH, location.href);
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+  url.searchParams.set(SOCKET_PARAMS.version, String(PROTOCOL_VERSION));
+  url.searchParams.set(SOCKET_PARAMS.name, request.name);
+  if (request.start) url.searchParams.set(SOCKET_PARAMS.start, request.browserId);
+  else url.searchParams.set(SOCKET_PARAMS.join, request.code);
+  return url.toString();
+}

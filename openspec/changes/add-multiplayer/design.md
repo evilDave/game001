@@ -131,8 +131,11 @@ enough. The list lives on the server only; the game sends whatever was typed. Th
 game's address with `?join=` and the words joined by hyphens. The list is Creative Commons
 Attribution, so the README carries its credit line. Source:
 <https://www.eff.org/deeplinks/2016/07/new-wordlists-random-passphrases> (the file
-`eff_short_wordlist_1.txt`; each line is four dice digits, a tab, then the word). Check the word
-count and the licence against the source when adding it.
+`eff_short_wordlist_1.txt`; each line is four dice digits, a tab, then the word). Checked against
+the source on 15 December 2026: 1,296 words, under EFF's site licence, Creative Commons
+Attribution 4.0 International. One word, "yo-yo", is left out because hyphens separate a code's
+words (the list also has "yoyo"), leaving 1,295 words: still about 3.6 thousand million million
+codes.
 
 ### 9. Hosting: Cloudflare Workers with Durable Objects
 
