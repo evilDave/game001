@@ -1,0 +1,191 @@
+# Spec Delta
+
+## Purpose
+
+Describes how a round plays when several players share it: what they have in common, how they see
+one another, and how finding the key, sharing it and escaping work for a group.
+
+## ADDED Requirements
+
+### Requirement: Everyone plays in the same world
+
+All players in a multiplayer game SHALL be in the same map, with the same objects in the same
+places, the same object being the key, and the same exit.
+
+#### Scenario: Two players compare
+
+- **WHEN** two players in one game stand in the same place and look the same way
+- **THEN** they see the same walls, lights and objects
+
+#### Scenario: Looking at a decoy
+
+- **WHEN** one player looks closer at an ordinary object
+- **THEN** only that player sees its message, and the object stays for everyone
+
+### Requirement: The multiplayer map
+
+A multiplayer round SHALL be played on a freshly generated map of about half the open floor of
+the standard single-player map, with at most 20 rooms (all configurable). There SHALL be no
+creature in a multiplayer round.
+
+#### Scenario: Multiplayer round starts
+
+- **WHEN** a host starts a multiplayer game
+- **THEN** the map has no more than 20 rooms and no creature is seen, heard or shown on the map
+
+### Requirement: Joining players appear next to the host
+
+A player accepted into a round already under way SHALL appear on open floor beside the host's
+current position, or beside where the host last stood if the host has already escaped.
+
+#### Scenario: Join mid-round
+
+- **WHEN** the host accepts a player while standing in a corridor
+- **THEN** the new player starts within a couple of metres of the host, not inside a wall
+
+### Requirement: Players see each other
+
+Each other player SHALL be shown as a simple generated figure at their position, facing the way
+they face, with their name readable above it, moving smoothly. Each other player SHALL show as a
+dot on the map while they stand on a cell the viewer has already seen. Players SHALL NOT block
+one another's movement. Each player keeps their own explored map.
+
+#### Scenario: Friend walks past
+
+- **WHEN** another player walks across a player's view
+- **THEN** a figure with that player's name above it moves smoothly across
+
+#### Scenario: Friend on the map
+
+- **WHEN** another player stands in an area the viewer has already explored
+- **THEN** a dot for them shows on the viewer's map
+
+#### Scenario: Friend in unexplored space
+
+- **WHEN** another player stands where the viewer has never looked
+- **THEN** no dot for them shows on the viewer's map
+
+### Requirement: A multiplayer round cannot be paused
+
+Releasing the mouse (Esc), the touch pause button, or switching away SHALL only stop that
+player's own control. The round and its clock SHALL carry on for everyone, and that player's
+figure SHALL stay where it stood.
+
+#### Scenario: One player presses Esc
+
+- **WHEN** a player releases the mouse during a multiplayer round
+- **THEN** the other players keep playing and see that player's figure standing still
+- **AND** the round's clock keeps running
+
+### Requirement: One clock for the round
+
+The round's clock SHALL start when the host starts the round and run without stopping until the
+round ends. It SHALL NOT be shown during play.
+
+#### Scenario: Late joiner
+
+- **WHEN** a player joins three minutes into a round and the round ends two minutes later
+- **THEN** the end screen shows a time of five minutes to everyone
+
+### Requirement: Finding the key opens the exit for everyone
+
+When any player looks closer at the key's object, that player SHALL receive a key, the object
+SHALL vanish for everyone, and the crack of light SHALL appear for every player at the same place
+(through walls and on the map, as in single-player), whether or not they hold a key.
+
+#### Scenario: First player finds the key
+
+- **WHEN** one player looks closer at the key's object
+- **THEN** that player's key icon appears and they hear the pickup sound
+- **AND** every player is told who found the key and can see the crack of light
+
+#### Scenario: Two players click at once
+
+- **WHEN** two players look closer at the key's object at nearly the same moment
+- **THEN** exactly one of them receives the key
+
+### Requirement: A key is copied by touch
+
+When a player holding a key comes within touching distance (configurable) of a player without
+one, the second player SHALL receive a key too, and the first SHALL keep theirs.
+
+#### Scenario: Passing a copy
+
+- **WHEN** a player with a key walks into a player without one
+- **THEN** both players hold a key
+- **AND** the receiving player's key icon appears, with a sound and a notice saying who gave it
+
+#### Scenario: Not close enough
+
+- **WHEN** a player with a key stands across a room from a player without one
+- **THEN** the second player does not receive a key
+
+### Requirement: Only key holders can leave
+
+A player holding a key who walks into the crack of light SHALL be pulled into it and leave the
+round. A player without a key who walks into it SHALL stay in the round and be told they need a
+key.
+
+#### Scenario: Holder escapes
+
+- **WHEN** a player with a key walks into the crack
+- **THEN** they are pulled into the light as in single-player and then wait on a screen that
+  lists every player in the game, and for each one whether they are out or still inside and
+  whether they hold a key
+- **AND** their figure disappears for the players still inside, who are told they got out
+
+#### Scenario: The waiting list keeps up
+
+- **WHEN** a player still inside receives a key, escapes or leaves the game
+- **THEN** the list on every waiting player's screen changes to match
+
+#### Scenario: No key
+
+- **WHEN** a player without a key walks into the crack
+- **THEN** nothing happens except a short notice that they need a key
+
+### Requirement: The round is won when everyone is out
+
+When every player in the game has left through the crack, the round SHALL end for all with a
+screen saying everyone escaped and the time taken.
+
+#### Scenario: All four get out
+
+- **WHEN** the last of four players goes through the crack
+- **THEN** every player sees that everyone escaped, with the round's time
+
+### Requirement: Leaving someone behind ends the round
+
+If no player still inside holds a key and at least one player is still inside, because the last
+key holder went through the crack, the round SHALL end at once for everyone. Players who got out
+see who was abandoned and the score (those out, of all players); abandoned players see that they
+were left behind.
+
+#### Scenario: One left behind
+
+- **WHEN** three of four players have escaped, John is still inside without a key, and the last
+  key holder goes through the crack
+- **THEN** the three see "You abandoned John. But at least you survived, yay." and a score of 3
+  of 4
+- **AND** John sees that the others left without him
+
+### Requirement: A dropped connection does not strand players
+
+If the last key holder inside leaves the game by disconnecting (not through the crack), a key
+SHALL pass to one of the players still inside, so the round can still be finished. A player who
+disconnects counts neither as escaped nor as abandoned.
+
+#### Scenario: Key holder's connection drops
+
+- **WHEN** the only key holder inside loses their connection while two keyless players remain
+- **THEN** one of those two receives a key and is told so
+
+### Requirement: Playing again together
+
+After a round ends, the host SHALL be able to start a new round for everyone still in the game,
+under the same invite code.
+
+#### Scenario: Host plays again
+
+- **WHEN** the host chooses to play again on the end screen
+- **THEN** every player still in the game enters a new round on a new map
