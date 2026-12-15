@@ -116,6 +116,16 @@ export const MULTIPLAYER_CONFIG = {
       breath: { gain: 0.25, hz: 700, q: 1.5 },
     },
   },
+  /** Keys in a multiplayer round: the first player to find the key gets one, and copies it on. */
+  key: {
+    /**
+     * A key holder this close to a player without a key, centre to centre, with no wall between
+     * them, gives them a copy, metres. Must be more than the hitboxes let two players come (about
+     * 0.42 m face to face, 0.51 m side by side, 0.54 m corner on), or nobody could get close
+     * enough: so a copy passes when they bump.
+     */
+    touchDistanceMetres: 0.75,
+  },
   /**
    * Another player on the small and large maps: a dot in their figure's colour, shown only while
    * they stand on a cell this player has already seen.
