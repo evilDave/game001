@@ -15,7 +15,7 @@ npm start      # or: npm run dev
 
 | Script                      | What it does                           |
 | --------------------------- | -------------------------------------- |
-| `npm start` / `npm run dev` | Start the Vite dev server              |
+| `npm start` / `npm run dev` | Start the game and its local server    |
 | `npm run build`             | Type-check and build to `dist/`        |
 | `npm run preview`           | Serve the production build locally     |
 | `npm run typecheck`         | Run the TypeScript compiler, no output |
@@ -23,6 +23,21 @@ npm start      # or: npm run dev
 | `npm run lint:fix`          | Lint and auto-fix                      |
 | `npm run format`            | Format everything with Prettier        |
 | `npm run format:check`      | Check formatting without writing       |
+
+## Multiplayer development
+
+Multiplayer needs the game server, a [Cloudflare Worker](https://developers.cloudflare.com/workers/)
+in [server/](server/), with its settings in [wrangler.jsonc](wrangler.jsonc). `npm start` runs it
+for you: Vite starts Cloudflare's local tool (`wrangler dev`, on port 8787) beside the game, and
+forwards every request under `/api/` to it, so the game and the server share one address. Its
+output appears in the same terminal, and stopping `npm start` stops both. No Cloudflare account
+is needed to work locally.
+
+To check the server is up, open <http://localhost:5173/api/health> (or whichever port Vite
+reports); it answers `{"ok":true}`.
+
+To try a game with several players, open the game in two or more browser windows on the same
+machine. Single-player works without the server.
 
 ## Deployment
 

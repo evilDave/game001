@@ -6,3 +6,6 @@ dist
 !.vscode/extensions.json
 !.vscode/settings.json
 *.log
+# Cloudflare's local tool: its working files, and local secrets for the game server.
+.wrangler
+.dev.vars

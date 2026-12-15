@@ -6,9 +6,9 @@
   "scripts": {
     "dev": "vite",
     "start": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "npm run typecheck && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p server",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
@@ -19,6 +19,7 @@
     "@babylonjs/core": "^9.39.0"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261211.1",
     "@eslint/js": "^10.0.1",
     "@fission-ai/openspec": "^2.4.1",
     "eslint": "^10.17.0",
@@ -27,7 +28,8 @@
     "prettier": "^3.10.2",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.75.0",
-    "vite": "^8.4.2"
+    "vite": "^8.4.2",
+    "wrangler": "^4.173.1"
   },
   "engines": {
     "node": ">=26"

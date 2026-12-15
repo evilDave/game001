@@ -1,0 +1,13 @@
+// Cloudflare's settings for the game server (a Worker) and for serving the built game's files.
+// See openspec/changes/add-multiplayer/design.md, decisions 9 and 12.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "game001",
+  "main": "server/index.ts",
+  "compatibility_date": "2026-12-08",
+  "assets": {
+    // The game as built by Vite. Requests under /api/ go to the server; everything else is a file.
+    "directory": "dist",
+    "run_worker_first": ["/api/*"],
+  },
+}

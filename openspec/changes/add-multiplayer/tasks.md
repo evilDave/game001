@@ -19,13 +19,13 @@ last.
 
 - [x] 1.1 Confirm Cloudflare as the host with the owner, and confirm adding `wrangler` and
       `@cloudflare/workers-types` as dev dependencies; record the outcome in design.md decision 9
-- [ ] 1.2 Add the confirmed dev dependencies; verify `npm install` and `npm audit` are clean
-- [ ] 1.3 Create the server's folder with its own TypeScript settings and a server that answers a
+- [x] 1.2 Add the confirmed dev dependencies; verify `npm install` and `npm audit` are clean
+- [x] 1.3 Create the server's folder with its own TypeScript settings and a server that answers a
       health check; verify the local tool serves it and `npm run typecheck` and `npm run lint`
       cover the server's code
-- [ ] 1.4 Make `npm start` run the game and the local server together, with the Vite dev server
+- [x] 1.4 Make `npm start` run the game and the local server together, with the Vite dev server
       forwarding server requests; verify the game's page can reach the health check
-- [ ] 1.5 Describe local multiplayer development in README.md; verify the steps work as written
+- [x] 1.5 Describe local multiplayer development in README.md; verify the steps work as written
       from a fresh terminal
 
 ## 2. Messages and connection

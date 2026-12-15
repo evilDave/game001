@@ -5,12 +5,19 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 export default defineConfig(
-  globalIgnores(['dist', 'node_modules']),
+  globalIgnores(['dist', 'node_modules', '.wrangler']),
   js.configs.recommended,
   tseslint.configs.recommended,
   {
     languageOptions: {
       globals: globals.browser,
+    },
+  },
+  {
+    // The game server runs on Cloudflare Workers, not in a browser.
+    files: ['server/**'],
+    languageOptions: {
+      globals: globals.serviceworker,
     },
   },
   prettier,
