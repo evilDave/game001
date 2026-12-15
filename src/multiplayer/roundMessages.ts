@@ -7,5 +7,8 @@ import type { SeededMap } from '../level/maps';
  * older copy of the game would not understand.
  */
 export type RoundMessage =
-  /** Host to a newly accepted guest: the round being played, and where to stand in it. */
-  { type: 'welcome'; map: SeededMap; stand: Pose };
+  /**
+   * Host to a newly accepted guest: the round being played, how long it has been running
+   * (seconds), and where to stand in it.
+   */
+  { type: 'welcome'; map: SeededMap; seconds: number; stand: Pose };

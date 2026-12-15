@@ -59,7 +59,13 @@ export class EscapeRound {
   private finished = false;
   /** Whether the creature is in this round: the player can choose to play without it. */
   private withCreature = true;
+  /** The clock, seconds: in single-player it runs only while the player is in the game. */
   private elapsedSeconds = 0;
+  /**
+   * In multiplayer the clock never stops until the round ends, even while this player is out of
+   * the game or the page is hidden: it runs from this time (performance.now(), milliseconds).
+   */
+  private clockStartedAt: number | undefined;
 
   constructor(
     private readonly scene: Scene,
@@ -101,6 +107,7 @@ export class EscapeRound {
     this.hasKey = false;
     this.finished = false;
     this.elapsedSeconds = 0;
+    this.clockStartedAt = undefined;
     this.hud.reset();
     this.minimap.start(level);
 
@@ -116,6 +123,21 @@ export class EscapeRound {
     this.sounds.reset(this.creature.metresWalked);
   }
 
+  /**
+   * Run this round's clock without stopping (a multiplayer round), from `seconds` already gone:
+   * 0 for the host starting it, or the host's time for a player joining it under way.
+   */
+  runClockFrom(seconds: number) {
+    this.clockStartedAt = performance.now() - seconds * 1000;
+  }
+
+  /** How long this round has been played, seconds. */
+  get seconds(): number {
+    return this.clockStartedAt === undefined
+      ? this.elapsedSeconds
+      : (performance.now() - this.clockStartedAt) / 1000;
+  }
+
   /** Play this round with the creature, or without it (it is hidden and harmless). */
   setWithCreature(withCreature: boolean) {
     this.withCreature = withCreature;
@@ -127,7 +149,7 @@ export class EscapeRound {
       this.door.update(dt, this.camera);
       if (this.intoLight.update(dt)) {
         this.intoLight = undefined;
-        this.onEscape(this.elapsedSeconds);
+        this.onEscape(this.seconds);
       }
       return;
     }
@@ -186,11 +208,14 @@ export class EscapeRound {
       Math.hypot(x - creature.x, z - creature.z) < CREATURE_CONFIG.catchDistanceMetres
     ) {
       this.end();
-      this.onCaught(this.elapsedSeconds);
+      this.onCaught(this.seconds);
     }
   }
 
   private end() {
+    // The clock stops.
+    this.elapsedSeconds = this.seconds;
+    this.clockStartedAt = undefined;
     this.finished = true;
     this.keyGlitch.stop();
     this.keySounds.update(NOTHING_TO_HEAR);

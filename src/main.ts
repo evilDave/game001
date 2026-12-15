@@ -179,12 +179,13 @@ const lobby = new Lobby({
   welcome: () => ({
     type: 'welcome',
     map: seededMap!,
+    seconds: round.seconds,
     stand: standBeside(level, { ...player.position, yaw: player.yawRadians }),
   }),
   // A guest may have waited a while for the host, so the browser no longer counts their click as
   // a reason to capture the mouse: they click once more to enter.
-  guestAccepted: ({ map, stand }) => {
-    newMultiplayerRound(map);
+  guestAccepted: ({ map, seconds, stand }) => {
+    newMultiplayerRound(map, seconds);
     player.reset(stand);
     refresh();
   },
@@ -271,14 +272,17 @@ function play(withCreature: boolean) {
 }
 
 /**
- * Start a multiplayer round on `seeded`, by default a fresh multiplayer map. It is played without
- * the creature.
+ * Start a multiplayer round on `seeded`, by default a fresh multiplayer map, `seconds` after the
+ * round began (0 for the host starting it). It is played without the creature, and nobody can
+ * pause it: its clock runs on while this player is out of the game.
  */
 function newMultiplayerRound(
   seeded: SeededMap = { seed: randomSeed(), settings: MULTIPLAYER_GENERATION_CONFIG },
+  seconds = 0,
 ) {
   newRound(seeded);
   round.setWithCreature(false);
+  round.runClockFrom(seconds);
   started = true;
 }
 

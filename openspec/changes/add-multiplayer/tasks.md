@@ -85,7 +85,7 @@ last.
       updates; verify a friend walking past moves smoothly and their name reads from across a room
 - [x] 5.5 Show other players as dots on the small and large maps, only on cells already seen;
       verify a friend in unexplored space shows no dot
-- [ ] 5.6 Make Esc, the pause button and switching away stop only the player's own control in
+- [x] 5.6 Make Esc, the pause button and switching away stop only the player's own control in
       multiplayer, with one clock from the round's start; verify the other window keeps playing
 - [ ] 5.7 Leave the creature out of multiplayer rounds entirely; verify it is not seen, heard or
       on the map
