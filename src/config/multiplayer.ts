@@ -87,8 +87,11 @@ export const MULTIPLAYER_CONFIG = {
      * stepping into the same place at once) can walk out of it freely, metres.
      */
     overlapToleranceMetres: 0.05,
-    /** A grunt plays only for a bump after this long without touching that player, seconds. */
-    quietSeconds: 1,
+    /**
+     * Every move into someone's hitbox grunts, but at most once in this long for the same
+     * player, seconds.
+     */
+    minGapSeconds: 0.1,
     /**
      * The grunt, generated in code: a low buzzing voice whose pitch falls, shaped into an "uh" by
      * two vowel resonances, with a little breath, over in a moment.

@@ -5,20 +5,21 @@ import type { Session } from './session';
 
 /**
  * Players bumping into each other: both of them hear a grunt. The one who walks into the other
- * notices it, and tells the other through the host (guests only talk to the host). Pushing on
- * against someone does not grunt again until they have been apart for a moment.
+ * notices it, and tells the other through the host (guests only talk to the host). Every move
+ * into someone grunts, so pushing on against them keeps grunting, but no more often than
+ * MULTIPLAYER_CONFIG.bump.minGapSeconds for the same player.
  */
 export class Bumps {
-  /** When this player last touched each other player, seconds. */
-  private readonly lastTouched = new Map<PlayerId, number>();
+  /** When this player last grunted for bumping each other player, seconds. */
+  private readonly lastGrunt = new Map<PlayerId, number>();
 
   constructor(private readonly grunt: () => void) {}
 
   /** This player walked into player `other`, at `now` seconds. */
   walkedInto(session: Session<RoundMessage>, other: PlayerId, now: number): void {
-    const last = this.lastTouched.get(other);
-    this.lastTouched.set(other, now);
-    if (last !== undefined && now - last < MULTIPLAYER_CONFIG.bump.quietSeconds) return;
+    const last = this.lastGrunt.get(other);
+    if (last !== undefined && now - last < MULTIPLAYER_CONFIG.bump.minGapSeconds) return;
+    this.lastGrunt.set(other, now);
     this.grunt();
     if (!session.isHost) session.toHost({ type: 'bump', into: other });
     else if (session.you !== undefined)
@@ -36,8 +37,8 @@ export class Bumps {
     this.grunt();
   }
 
-  /** Forget who was touched: this player has left the game. */
+  /** Forget who was bumped: this player has left the game. */
   clear(): void {
-    this.lastTouched.clear();
+    this.lastGrunt.clear();
   }
 }
