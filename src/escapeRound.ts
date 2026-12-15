@@ -23,6 +23,7 @@ import { KeyGlitch } from './keyGlitch';
 import { hasLineOfSight } from './level/sight';
 import { walkingDistanceAt, walkingDistances } from './level/walkingDistance';
 import { dev } from './dev/devSettings';
+import { SinglePlayerRules, type RoundActions, type RoundRules } from './roundRules';
 
 /** For the key's sounds once it is gone. */
 const NOTHING_TO_HEAR: KeyHearing = {
@@ -38,8 +39,11 @@ const NOTHING_TO_HEAR: KeyHearing = {
  * light appears on a random wall. Walking into the light escapes (it pulls the player in); being caught by the creature
  * that roams the maze loses. The clock runs only while the
  * player is in the game. Each round is played on a freshly generated level.
+ *
+ * Who gets the key, where the crack appears and who may leave through it are decided by the
+ * round's rules (RoundRules): alone, or with others. The round carries them out (RoundActions).
  */
-export class EscapeRound {
+export class EscapeRound implements RoundActions {
   private readonly factory: PropFactory;
   private readonly creature: Creature;
   private readonly keyGlitch: KeyGlitch;
@@ -55,7 +59,10 @@ export class EscapeRound {
   private door: ExitDoor | undefined;
   /** Being pulled into the light, once the player has reached it. */
   private intoLight: IntoTheLight | undefined;
+  private rules: RoundRules = new SinglePlayerRules(this, Math.random);
   private hasKey = false;
+  /** Whether the player was within reach of the crack last frame. */
+  private atExit = false;
   private finished = false;
   /** Whether the creature is in this round: the player can choose to play without it. */
   private withCreature = true;
@@ -101,16 +108,25 @@ export class EscapeRound {
   /**
    * Clear the last round and set up a new one on a freshly built level. Without `creatureAllowed`
    * (a multiplayer round) the creature is left out entirely: not started, so it draws none of the
-   * round's random numbers, and never seen, heard or shown on the map.
+   * round's random numbers, and never seen, heard or shown on the map. `rules` decide the key and
+   * the exit: by default, the single-player rules.
    */
-  start(level: Level, built: BuiltLevel, random: Random, creatureAllowed = true) {
+  start(
+    level: Level,
+    built: BuiltLevel,
+    random: Random,
+    creatureAllowed = true,
+    rules: RoundRules = new SinglePlayerRules(this, random),
+  ) {
     for (const prop of this.props) prop.mesh.dispose();
     this.door?.dispose();
     this.door = undefined;
     this.intoLight = undefined;
     this.props = [];
     this.propOfMesh.clear();
+    this.rules = rules;
     this.hasKey = false;
+    this.atExit = false;
     this.finished = false;
     this.elapsedSeconds = 0;
     this.clockStartedAt = undefined;
@@ -186,7 +202,7 @@ export class EscapeRound {
     }
     if (dev.revealMap) this.minimap.revealAll();
     const key = this.keyProp;
-    this.minimap.showKey(dev.showKey && key && !this.hasKey ? key : undefined);
+    this.minimap.showKey(dev.showKey ? key : undefined);
     this.minimap.update(creatureOn ? this.creature.location : undefined);
     this.updateKey(dt);
     this.hud.update(dt);
@@ -197,13 +213,12 @@ export class EscapeRound {
       const { x, z } = this.player.position;
       const dx = x - this.door.floorPosition.x;
       const dz = z - this.door.floorPosition.z;
-      if (Math.hypot(dx, dz) < GAME_CONFIG.exitReachMetres) {
-        // Won: the clock and the creature stop, its sounds fade, and the light pulls them in.
-        this.end();
+      const atExit = Math.hypot(dx, dz) < GAME_CONFIG.exitReachMetres;
+      if (atExit && !this.atExit) this.rules.reachedExit();
+      this.atExit = atExit;
+      if (this.intoLight) {
+        // Escaping: the creature's sounds fade with everything else.
         this.sounds.update(dt, Infinity, false, this.creature.metresWalked, false);
-        this.player.hold();
-        this.intoLight = new IntoTheLight(this.camera, this.door);
-        this.onEscaping();
         return;
       }
     }
@@ -220,7 +235,8 @@ export class EscapeRound {
     }
   }
 
-  private end() {
+  /** Stop the round where it is: the clock, the creature and the key's sounds stop. */
+  end() {
     // The clock stops.
     this.elapsedSeconds = this.seconds;
     this.clockStartedAt = undefined;
@@ -234,9 +250,8 @@ export class EscapeRound {
   /** Glitch the key's object now and then, and let it buzz while it is in sight. */
   private updateKey(dt: number) {
     const key = this.keyProp;
-    const present = key !== undefined && !this.hasKey;
     const glitched = this.keyGlitch.update(dt, this.camera);
-    if (!present || !this.level) {
+    if (!key || !this.level) {
       this.keySounds.update(NOTHING_TO_HEAR);
       return;
     }
@@ -265,13 +280,8 @@ export class EscapeRound {
     if (this.finished || !this.player.isActive) return;
     const prop = this.aimedProp();
     if (!prop) return;
-    if (prop === this.keyProp && !this.hasKey) {
-      this.hasKey = true;
-      this.keySounds.pickup();
-      this.keyGlitch.stop();
-      this.removeProp(prop);
-      this.hud.showKey(true);
-      this.openDoor();
+    if (prop === this.keyProp) {
+      this.rules.lookedAtKey();
     } else {
       this.hud.showMessage(prop.kind.message, GAME_CONFIG.messageSeconds);
       this.minimap.markChecked(prop.x, prop.z);
@@ -344,16 +354,46 @@ export class EscapeRound {
     this.props = this.props.filter((p) => p !== prop);
   }
 
-  /** Make the crack of light appear on a random wall. */
-  private openDoor() {
-    if (!this.level || !this.built) return;
-    this.door = new ExitDoor(
-      this.scene,
-      this.level.theme.exitDoor,
-      this.pick(this.built.wallFaces),
-      this.built.colliders,
-    );
+  takeKey() {
+    if (this.hasKey) return;
+    this.hasKey = true;
+    this.keySounds.pickup();
+    this.hud.showKey(true);
+  }
+
+  get holdsKey(): boolean {
+    return this.hasKey;
+  }
+
+  removeKeyObject() {
+    const key = this.keyProp;
+    if (!key) return;
+    this.keyProp = undefined;
+    this.keyGlitch.stop();
+    this.removeProp(key);
+  }
+
+  get wallCount(): number {
+    return this.built?.wallFaces.length ?? 0;
+  }
+
+  openExit(wall: number) {
+    const face = this.built?.wallFaces[wall];
+    if (!this.level || !this.built || !face || this.door) return;
+    this.door = new ExitDoor(this.scene, this.level.theme.exitDoor, face, this.built.colliders);
     this.minimap.showExit(this.door.floorPosition.x, this.door.floorPosition.z);
+  }
+
+  /**
+   * Escape: the clock and the creature stop, and the light pulls the player in (their sounds fade
+   * as the round goes on).
+   */
+  escape() {
+    if (!this.door || this.intoLight) return;
+    this.end();
+    this.player.hold();
+    this.intoLight = new IntoTheLight(this.camera, this.door);
+    this.onEscaping();
   }
 
   private pick<T>(items: T[]): T {

@@ -99,7 +99,7 @@ last.
 
 ## 6. Key, exit and endings
 
-- [ ] 6.1 Put the key and exit rules behind a round-rules interface with the existing
+- [x] 6.1 Put the key and exit rules behind a round-rules interface with the existing
       single-player behaviour as one implementation; verify a single-player round plays exactly
       as before (find the key, see the crack, escape, and get caught)
 - [ ] 6.2 Write the host's rule-deciding module with no rendering in it: key found, key copied by
