@@ -81,7 +81,7 @@ last.
       open floor beside the host; verify a guest joining mid-round stands next to the host
 - [x] 5.3 Send position updates at the configured rate and keep each other player's last position
       on every browser; verify with the dev lights or console that updates arrive
-- [ ] 5.4 Build the generated figure with the name sign and draw other players eased between
+- [x] 5.4 Build the generated figure with the name sign and draw other players eased between
       updates; verify a friend walking past moves smoothly and their name reads from across a room
 - [ ] 5.5 Show other players as dots on the small and large maps, only on cells already seen;
       verify a friend in unexplored space shows no dot

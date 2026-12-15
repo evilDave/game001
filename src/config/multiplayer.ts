@@ -27,6 +27,77 @@ export const MULTIPLAYER_CONFIG = {
   poseUpdatesPerSecond: 10,
   /** How many of each other player's latest positions are kept, to draw them eased between. */
   posesKept: 4,
+  /**
+   * Other players are drawn this far in the past, eased between the positions they sent, so
+   * they move smoothly although positions arrive only now and then, seconds.
+   */
+  drawDelaySeconds: 0.15,
+  /**
+   * Another player's figure: a few simple shapes, standing on the floor, facing +z before it is
+   * turned. Its head is at about eye height (PLAYER_CONFIG.eyeHeight).
+   */
+  figure: {
+    /** Colours of the figures, given out in turn by player number. */
+    colors: [
+      '#3a6fd8',
+      '#d84a3a',
+      '#3fae4f',
+      '#8a4fd0',
+      '#e08a2a',
+      '#2aa8a8',
+      '#d65aa0',
+      '#e8e8e8',
+    ],
+    legs: { lengthMetres: 0.85, thicknessMetres: 0.15, spacingMetres: 0.2 },
+    torso: { lengthMetres: 0.6, widthMetres: 0.42, depthMetres: 0.24 },
+    arms: { lengthMetres: 0.62, thicknessMetres: 0.1 },
+    /** Gap between the top of the torso and the head, metres. */
+    neckMetres: 0.03,
+    head: { diameterMetres: 0.26 },
+    /** A dark band across the front of the head, like a visor, showing which way it faces. */
+    face: {
+      color: '#1b1b1b',
+      widthMetres: 0.2,
+      heightMetres: 0.07,
+      depthMetres: 0.05,
+      /** How far the band sits above the middle of the head, metres. */
+      raiseMetres: 0.02,
+    },
+    /** Sides around round parts (legs, arms, head). */
+    segments: 12,
+    /**
+     * Light on a surface facing straight down, as a share of one facing straight up (0 to 1);
+     * in between it blends, like the level's fill light. Gives the figure some shape.
+     */
+    downShade: 0.6,
+    /**
+     * Height at which the light falling on the figure is taken from the level's lighting,
+     * metres above the floor. It is taken each frame where the figure stands.
+     */
+    lightHeightMetres: 1.2,
+  },
+  /** The name above another player's figure, always turned to face the viewer. */
+  nameSign: {
+    /** Height of the sign, metres, when near. */
+    heightMetres: 0.2,
+    /**
+     * Least height the sign takes up on screen, degrees of view: further away it grows, so the
+     * name can still be read from across a room.
+     */
+    minHeightDegrees: 1.1,
+    /** Gap between the top of the head and the bottom of the sign, metres. */
+    gapAboveHeadMetres: 0.12,
+    /** The name's lettering on the sign's texture: CSS font weight and family, and its size, pixels. */
+    fontWeight: 'bold',
+    fontFamily: 'sans-serif',
+    fontSizePx: 64,
+    /** Space around the name on the texture, pixels. */
+    paddingPx: 14,
+    textColor: '#ffffff',
+    backgroundColor: '#000000',
+    /** Opacity of the sign's background, 0 to 1. */
+    backgroundOpacity: 0.45,
+  },
   /** Keys in the browser's storage (localStorage). */
   storage: {
     /** The name last used, offered again next time. */

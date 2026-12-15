@@ -1,0 +1,206 @@
+import type { Scene } from '@babylonjs/core/scene';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
+import { Color3 } from '@babylonjs/core/Maths/math.color';
+import { Tools } from '@babylonjs/core/Misc/tools';
+import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
+import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
+import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder';
+import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
+import type { Pose } from '../../shared/protocol';
+import { MULTIPLAYER_CONFIG } from '../config/multiplayer';
+import type { BakedLighting } from '../level/lighting';
+import { color3, rgba } from '../color';
+
+const FIGURE = MULTIPLAYER_CONFIG.figure;
+const SIGN = MULTIPLAYER_CONFIG.nameSign;
+
+/**
+ * Another player as everyone else sees them: a simple figure built from a few shapes (legs, a
+ * torso, arms and a head with a dark visor showing which way it faces), in a colour of its own,
+ * with the player's name on a sign above it that always turns to face the viewer. The figure takes
+ * the level's light where it stands, so it is darker in the dark stretches.
+ */
+export class PlayerFigure {
+  private readonly root: TransformNode;
+  private readonly material: StandardMaterial;
+  private readonly sign: Mesh;
+  /** Height of the bottom of the name sign above the floor, metres. */
+  private readonly signBottom: number;
+
+  constructor(
+    private readonly scene: Scene,
+    name: string,
+    colorHex: string,
+  ) {
+    this.root = new TransformNode('player-figure', scene);
+    this.material = new StandardMaterial('player-figure', scene);
+    this.material.disableLighting = true;
+
+    const { legs, torso, arms, head, face } = FIGURE;
+    const color = color3(colorHex);
+    const parts: Mesh[] = [];
+    const add = (mesh: Mesh, partColor: Color3, x: number, y: number, z: number) => {
+      mesh.position.set(x, y, z);
+      shade(mesh, partColor);
+      parts.push(mesh);
+    };
+    const limb = (length: number, thickness: number) =>
+      CreateCylinder(
+        'figure-limb',
+        { height: length, diameter: thickness, tessellation: FIGURE.segments },
+        scene,
+      );
+
+    for (const side of [-1, 1]) {
+      add(
+        limb(legs.lengthMetres, legs.thicknessMetres),
+        color,
+        (side * legs.spacingMetres) / 2,
+        legs.lengthMetres / 2,
+        0,
+      );
+    }
+    const shoulder = legs.lengthMetres + torso.lengthMetres;
+    add(
+      CreateBox(
+        'figure-torso',
+        { width: torso.widthMetres, height: torso.lengthMetres, depth: torso.depthMetres },
+        scene,
+      ),
+      color,
+      0,
+      legs.lengthMetres + torso.lengthMetres / 2,
+      0,
+    );
+    for (const side of [-1, 1]) {
+      add(
+        limb(arms.lengthMetres, arms.thicknessMetres),
+        color,
+        side * (torso.widthMetres / 2 + arms.thicknessMetres / 2),
+        shoulder - arms.lengthMetres / 2,
+        0,
+      );
+    }
+    const headCentre = shoulder + FIGURE.neckMetres + head.diameterMetres / 2;
+    add(
+      CreateSphere(
+        'figure-head',
+        { diameter: head.diameterMetres, segments: FIGURE.segments },
+        scene,
+      ),
+      color,
+      0,
+      headCentre,
+      0,
+    );
+    // The visor sits in the front of the head, standing out a little from it.
+    add(
+      CreateBox(
+        'figure-face',
+        { width: face.widthMetres, height: face.heightMetres, depth: face.depthMetres },
+        scene,
+      ),
+      color3(face.color),
+      0,
+      headCentre + face.raiseMetres,
+      head.diameterMetres / 2 - face.depthMetres / 4,
+    );
+
+    const body = Mesh.MergeMeshes(parts, true);
+    if (body) {
+      body.name = 'player-figure-body';
+      body.material = this.material;
+      body.parent = this.root;
+      body.isPickable = false;
+    }
+
+    this.signBottom = headCentre + head.diameterMetres / 2 + SIGN.gapAboveHeadMetres;
+    this.sign = this.makeSign(name);
+    this.sign.parent = this.root;
+  }
+
+  /** Stand at `pose`, lit by `lighting` as seen from (viewX, viewZ), with the sign scaled for that distance. */
+  place(pose: Pose, lighting: BakedLighting | undefined, viewX: number, viewZ: number): void {
+    this.root.position.set(pose.x, 0, pose.z);
+    this.root.rotation.y = pose.yaw;
+
+    // The light on the side of the figure facing the viewer, as the walls there are lit.
+    const dx = viewX - pose.x;
+    const dz = viewZ - pose.z;
+    const distance = Math.hypot(dx, dz);
+    if (lighting) {
+      const nx = distance > 0 ? dx / distance : 0;
+      const nz = distance > 0 ? dz / distance : 1;
+      const [r, g, b] = lighting.at(pose.x, FIGURE.lightHeightMetres, pose.z, nx, 0, nz);
+      this.material.emissiveColor.set(r, g, b);
+    }
+
+    // Far off, the sign grows so the name stays readable.
+    const minHeight = distance * Math.tan(Tools.ToRadians(SIGN.minHeightDegrees));
+    const scale = Math.max(1, minHeight / SIGN.heightMetres);
+    this.sign.scaling.setAll(scale);
+    this.sign.position.y = this.signBottom + (SIGN.heightMetres * scale) / 2;
+  }
+
+  dispose(): void {
+    this.root.dispose(false, true);
+  }
+
+  /** The name sign: the name as plain text on a see-through dark strip, always facing the viewer. */
+  private makeSign(name: string): Mesh {
+    const font = `${SIGN.fontWeight} ${SIGN.fontSizePx}px ${SIGN.fontFamily}`;
+    const measure = document.createElement('canvas').getContext('2d');
+    if (measure) measure.font = font;
+    const textWidth = Math.ceil(measure?.measureText(name).width ?? SIGN.fontSizePx * name.length);
+    const width = textWidth + SIGN.paddingPx * 2;
+    const height = SIGN.fontSizePx + SIGN.paddingPx * 2;
+
+    const texture = new DynamicTexture('name-sign', { width, height }, this.scene, true);
+    texture.hasAlpha = true;
+    // A DynamicTexture draws on a 2D canvas in the browser.
+    const ctx = texture.getContext() as CanvasRenderingContext2D;
+    ctx.clearRect(0, 0, width, height);
+    ctx.fillStyle = rgba(SIGN.backgroundColor, SIGN.backgroundOpacity);
+    ctx.fillRect(0, 0, width, height);
+    ctx.font = font;
+    ctx.fillStyle = SIGN.textColor;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(name, width / 2, height / 2);
+    texture.update();
+
+    const material = new StandardMaterial('name-sign', this.scene);
+    material.disableLighting = true;
+    material.emissiveTexture = texture;
+    material.opacityTexture = texture;
+
+    const sign = CreatePlane(
+      'name-sign',
+      { width: (SIGN.heightMetres * width) / height, height: SIGN.heightMetres },
+      this.scene,
+    );
+    sign.material = material;
+    sign.billboardMode = Mesh.BILLBOARDMODE_Y;
+    sign.isPickable = false;
+    return sign;
+  }
+}
+
+/**
+ * Colour each vertex of `mesh`: `color`, darker the more the surface faces down, so the figure has
+ * some shape under the single light level it takes from where it stands.
+ */
+function shade(mesh: Mesh, color: Color3): void {
+  const normals = mesh.getVerticesData(VertexBuffer.NormalKind) ?? [];
+  const colors: number[] = [];
+  for (let i = 0; i < normals.length; i += 3) {
+    const up = normals[i + 1] * 0.5 + 0.5;
+    const light = FIGURE.downShade + (1 - FIGURE.downShade) * up;
+    colors.push(color.r * light, color.g * light, color.b * light, 1);
+  }
+  mesh.setVerticesData(VertexBuffer.ColorKind, colors);
+}
