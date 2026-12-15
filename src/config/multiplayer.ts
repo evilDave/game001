@@ -20,8 +20,13 @@ export const MULTIPLAYER_CONFIG = {
      */
     anglesDegrees: [90, -90, 180, 135, -135, 45, -45, 0],
   },
-  /** How often each browser sends where its player stands, times per second. */
+  /**
+   * How often each browser sends where its player stands, times per second. It is sent only when
+   * it has changed, and again whenever someone joins.
+   */
   poseUpdatesPerSecond: 10,
+  /** How many of each other player's latest positions are kept, to draw them eased between. */
+  posesKept: 4,
   /** Keys in the browser's storage (localStorage). */
   storage: {
     /** The name last used, offered again next time. */

@@ -33,6 +33,7 @@ import { DevLights } from './dev/devLights';
 import { Lobby } from './multiplayer/lobby';
 import { MULTIPLAYER_CONFIG } from './config/multiplayer';
 import { standBeside } from './multiplayer/standBeside';
+import { OtherPoses, PoseSender } from './multiplayer/poses';
 
 const canvas = document.getElementById('renderCanvas') as HTMLCanvasElement;
 const overlay = document.getElementById('overlay') as HTMLElement;
@@ -165,6 +166,9 @@ function newRound(seeded?: SeededMap) {
   started = false;
   refresh();
 }
+/** Where the other players in a multiplayer game stand, and sending them where this one does. */
+const otherPoses = new OtherPoses();
+const poseSender = new PoseSender();
 const lobby = new Lobby({
   hostStarted: () => {
     newMultiplayerRound();
@@ -183,6 +187,7 @@ const lobby = new Lobby({
     refresh();
   },
   leftGame: () => {
+    otherPoses.clear();
     roundOver = true;
     document.exitPointerLock();
     leaveTouchPlay();
@@ -193,6 +198,9 @@ const lobby = new Lobby({
     newRound();
   },
   notice: (text) => hud.showMessage(text, MULTIPLAYER_CONFIG.noticeSeconds),
+  playerJoined: () => poseSender.resend(),
+  playerLeft: (p) => otherPoses.remove(p.id),
+  pose: (from, pose) => otherPoses.receive(from, pose, performance.now() / 1000),
 });
 
 newRound();
@@ -314,6 +322,11 @@ engine.runRenderLoop(() => {
   const dt = Math.min(engine.getDeltaTime() / 1000, RENDERING_CONFIG.maxFrameTimeSeconds);
   player.update(dt);
   round.update(dt);
+  const session = lobby.session;
+  if (session?.inGame && started && !roundOver) {
+    const pose = { ...player.position, yaw: player.yawRadians };
+    poseSender.update(dt, pose, (p) => session.sendPose(p));
+  }
   devLights.update(round.keyReadout);
   scene.render();
 });

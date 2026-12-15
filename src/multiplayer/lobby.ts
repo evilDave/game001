@@ -1,9 +1,9 @@
-import { cleanName, SHARED_RULES } from '../../shared/protocol';
+import { cleanName, SHARED_RULES, type PlayerInfo } from '../../shared/protocol';
 import { MULTIPLAYER_CONFIG } from '../config/multiplayer';
 import { browserId, saveName, savedName } from './identity';
 import { JoinNotice } from './joinNotice';
 import type { RoundMessage } from './roundMessages';
-import { Session, type SessionEnd } from './session';
+import { Session, type SessionEnd, type SessionEvents } from './session';
 
 function element<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -29,6 +29,12 @@ export interface LobbyHooks {
   backToStart(): void;
   /** Show a short notice over the game. */
   notice(text: string): void;
+  /** Another player came into the game this player is in. */
+  playerJoined(player: PlayerInfo): void;
+  /** Another player left the game this player is in. */
+  playerLeft(player: PlayerInfo): void;
+  /** Where another player in the game stands now. */
+  pose: NonNullable<SessionEvents<RoundMessage>['pose']>;
 }
 
 /**
@@ -199,9 +205,12 @@ export class Lobby {
           this.hooks.notice(this.touchMode ? TEXT.inviteHint.touch : TEXT.inviteHint.mouse);
         },
         joinRequest: (player) => this.joinNotice.add(player),
-        playerJoined: (player) => session.fromHost(this.hooks.welcome(), player.id),
         joinWithdrawn: (id) => this.joinNotice.remove(id),
-        playerLeft: (player) => this.hooks.notice(TEXT.playerLeft.replace('{name}', player.name)),
+        ...this.playerEvents(),
+        playerJoined: (player) => {
+          session.fromHost(this.hooks.welcome(), player.id);
+          this.hooks.playerJoined(player);
+        },
         ended: (end) => {
           this.setStartEnabled(true);
           this.ended(session, end, this.startStatus);
@@ -209,6 +218,18 @@ export class Lobby {
       },
     );
     this.current = session;
+  }
+
+  /** What host and guests alike hear about the other players in their game. */
+  private playerEvents(): SessionEvents<RoundMessage> {
+    return {
+      playerJoined: (player) => this.hooks.playerJoined(player),
+      playerLeft: (player) => {
+        this.hooks.playerLeft(player);
+        this.hooks.notice(TEXT.playerLeft.replace('{name}', player.name));
+      },
+      pose: (from, pose) => this.hooks.pose(from, pose),
+    };
   }
 
   private setStartEnabled(enabled: boolean): void {
@@ -250,7 +271,7 @@ export class Lobby {
           this.showScreen(undefined);
           this.hooks.guestAccepted(message);
         },
-        playerLeft: (player) => this.hooks.notice(TEXT.playerLeft.replace('{name}', player.name)),
+        ...this.playerEvents(),
         ended: (end) => this.ended(session, end, this.joinError),
       },
     );
