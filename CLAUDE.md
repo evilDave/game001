@@ -30,8 +30,9 @@ bypass them with `--no-verify`.
   design decision is made or changed, record it there in the same change. Check it before
   proposing anything, so new work does not contradict earlier decisions.
 - For larger design questions, record the decisions and the reasoning behind them in the repo.
-- Use [OpenSpec](https://github.com/Fission-AI/OpenSpec) for this when it is needed. It is not set
-  up yet: set it up the first time it is needed, after confirming.
+- Use [OpenSpec](https://github.com/Fission-AI/OpenSpec) for this when it is needed. It is set up
+  in `openspec/` (changes in `openspec/changes/`, agreed specs in `openspec/specs/`); its skills
+  are in `.agents/skills/`.
 
 ### Workflow
 
