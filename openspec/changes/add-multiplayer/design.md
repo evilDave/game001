@@ -118,9 +118,20 @@ change.
 ### 7. Other players' figures
 
 Built in code from a few simple shapes (decision 7 in docs/design.md), with the name drawn on a
-small sign that always faces the viewer, using Babylon's core dynamic texture (no extra Babylon
-package). Players do not block each other, which avoids anyone being trapped in a corridor by a
-friend standing still. Names on the chest and back are left for later.
+small sign that always faces the viewer (mirrored when seen from behind, as the owner asked on
+15 December 2026), using Babylon's core dynamic texture (no extra Babylon package). Names on the
+chest and back are left for later.
+
+Players cannot walk through each other (changed by the owner on 15 December 2026; the first plan
+let them, for fear of a friend standing still trapping someone in a corridor). Each figure has an
+invisible box, the torso's size from the floor to the shoulders, that the player's movement
+collides with like a wall. Every opening in the maze is at least one cell (2 m) wide, and a
+player and a hitbox together are about 1 m across, so nobody can be trapped. Each browser stops
+only its own player, against where it draws the others; a player already inside a hitbox (on
+joining, or both stepping into the same place at once) can walk out of it. The one who walks
+into the other notices the bump and tells the other through the host, so both hear the grunt.
+The touch distance for copying a key (decision 5) must be larger than the gap a hitbox leaves,
+or two players could never get close enough.
 
 ### 8. Invite codes
 

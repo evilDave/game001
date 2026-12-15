@@ -21,8 +21,10 @@ const SIGN = MULTIPLAYER_CONFIG.nameSign;
 /**
  * Another player as everyone else sees them: a simple figure built from a few shapes (legs, a
  * torso, arms and a head with a dark visor showing which way it faces), in a colour of its own,
- * with the player's name on a sign above it that always turns to face the viewer. The figure takes
- * the level's light where it stands, so it is darker in the dark stretches.
+ * with the player's name on a sign above it that always turns to face the viewer (reading
+ * backwards from behind them). The figure takes the level's light where it stands, so it is
+ * darker in the dark stretches. An invisible hitbox, the torso's size from the floor to the
+ * shoulders, stops this player walking through it.
  */
 export class PlayerFigure {
   private readonly root: TransformNode;
@@ -30,6 +32,10 @@ export class PlayerFigure {
   private readonly sign: Mesh;
   /** Height of the bottom of the name sign above the floor, metres. */
   private readonly signBottom: number;
+  /** The hitbox this player's movement collides with. */
+  readonly hitbox: Mesh;
+  /** Where the figure stands now. */
+  private pose: Pose = { x: 0, z: 0, yaw: 0 };
 
   constructor(
     private readonly scene: Scene,
@@ -118,6 +124,17 @@ export class PlayerFigure {
       body.isPickable = false;
     }
 
+    this.hitbox = CreateBox(
+      'player-hitbox',
+      { width: torso.widthMetres, height: shoulder, depth: torso.depthMetres },
+      scene,
+    );
+    this.hitbox.position.y = shoulder / 2;
+    this.hitbox.parent = this.root;
+    this.hitbox.isVisible = false;
+    this.hitbox.isPickable = false;
+    this.hitbox.checkCollisions = true;
+
     this.signBottom = headCentre + head.diameterMetres / 2 + SIGN.gapAboveHeadMetres;
     this.sign = this.makeSign(name);
     this.sign.parent = this.root;
@@ -125,6 +142,7 @@ export class PlayerFigure {
 
   /** Stand at `pose`, lit by `lighting` as seen from (viewX, viewZ), with the sign scaled for that distance. */
   place(pose: Pose, lighting: BakedLighting | undefined, viewX: number, viewZ: number): void {
+    this.pose = pose;
     this.root.position.set(pose.x, 0, pose.z);
     this.root.rotation.y = pose.yaw;
 
@@ -142,8 +160,30 @@ export class PlayerFigure {
     // Far off, the sign grows so the name stays readable.
     const minHeight = distance * Math.tan(Tools.ToRadians(SIGN.minHeightDegrees));
     const scale = Math.max(1, minHeight / SIGN.heightMetres);
-    this.sign.scaling.setAll(scale);
+    // Seen from behind the player, the name reads backwards.
+    const behind = dx * Math.sin(pose.yaw) + dz * Math.cos(pose.yaw) < 0;
+    this.sign.scaling.set(behind ? -scale : scale, scale, scale);
     this.sign.position.y = this.signBottom + (SIGN.heightMetres * scale) / 2;
+  }
+
+  /**
+   * How far the point (x, z) is from the hitbox, seen from above, metres: 0 if it is inside.
+   */
+  distanceFrom(x: number, z: number): number {
+    const { torso } = FIGURE;
+    const dx = x - this.pose.x;
+    const dz = z - this.pose.z;
+    // Into the figure's own frame: its +x is (cos yaw, -sin yaw), its +z (sin yaw, cos yaw).
+    const sin = Math.sin(this.pose.yaw);
+    const cos = Math.cos(this.pose.yaw);
+    const across = Math.abs(dx * cos - dz * sin) - torso.widthMetres / 2;
+    const along = Math.abs(dx * sin + dz * cos) - torso.depthMetres / 2;
+    return Math.hypot(Math.max(across, 0), Math.max(along, 0));
+  }
+
+  /** Whether this player's movement is stopped by the hitbox. */
+  setSolid(solid: boolean): void {
+    this.hitbox.checkCollisions = solid;
   }
 
   dispose(): void {
@@ -183,6 +223,8 @@ export class PlayerFigure {
       { width: (SIGN.heightMetres * width) / height, height: SIGN.heightMetres },
       this.scene,
     );
+    // Mirrored from behind, so both faces must be drawn.
+    material.backFaceCulling = false;
     sign.material = material;
     sign.billboardMode = Mesh.BILLBOARDMODE_Y;
     sign.isPickable = false;

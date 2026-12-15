@@ -35,6 +35,8 @@ import { MULTIPLAYER_CONFIG } from './config/multiplayer';
 import { standBeside } from './multiplayer/standBeside';
 import { OtherPoses, PoseSender } from './multiplayer/poses';
 import { OtherPlayers } from './multiplayer/otherPlayers';
+import { Bumps } from './multiplayer/bumps';
+import { GruntSound } from './audio/gruntSound';
 
 const canvas = document.getElementById('renderCanvas') as HTMLCanvasElement;
 const overlay = document.getElementById('overlay') as HTMLElement;
@@ -88,6 +90,7 @@ const hum = new RoomHum(DEFAULT_THEME.audio.hum);
 const creatureSounds = new CreatureSounds();
 const keySounds = new KeySounds();
 const escapeTune = new EscapeTune();
+const gruntSound = new GruntSound();
 
 /** Minutes and seconds, like 3:07. */
 function formatTime(seconds: number): string {
@@ -172,6 +175,7 @@ function newRound(seeded?: SeededMap, creatureAllowed = true) {
 const otherPoses = new OtherPoses();
 const poseSender = new PoseSender();
 const otherPlayers = new OtherPlayers(scene, otherPoses);
+const bumps = new Bumps(() => gruntSound.play());
 const lobby = new Lobby({
   hostStarted: () => {
     newMultiplayerRound();
@@ -193,6 +197,7 @@ const lobby = new Lobby({
   leftGame: () => {
     otherPoses.clear();
     otherPlayers.clear();
+    bumps.clear();
     roundOver = true;
     document.exitPointerLock();
     leaveTouchPlay();
@@ -206,6 +211,20 @@ const lobby = new Lobby({
   playerJoined: () => poseSender.resend(),
   playerLeft: (p) => otherPoses.remove(p.id),
   pose: (from, pose) => otherPoses.receive(from, pose, performance.now() / 1000),
+  fromPlayer: (from, message) => {
+    if (message.type === 'bump') bumps.guestWalkedInto(lobby.session!, from, message.into);
+  },
+  fromHost: (message) => {
+    if (message.type === 'bumped') bumps.walkedIntoBy();
+  },
+});
+// Walking into another player's figure stops this player (its hitbox), and both grunt.
+player.onCollide((mesh) => {
+  const other = otherPlayers.playerOf(mesh);
+  const session = lobby.session;
+  if (other !== undefined && session?.inGame) {
+    bumps.walkedInto(session, other, performance.now() / 1000);
+  }
 });
 
 newRound();
@@ -224,6 +243,7 @@ function refresh() {
     creatureSounds.attach(hum.audioContext);
     keySounds.attach(hum.audioContext);
     escapeTune.attach(hum.audioContext);
+    gruntSound.attach(hum.audioContext);
   }
 }
 

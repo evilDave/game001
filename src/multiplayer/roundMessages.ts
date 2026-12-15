@@ -1,4 +1,4 @@
-import type { Pose } from '../../shared/protocol';
+import type { PlayerId, Pose } from '../../shared/protocol';
 import type { SeededMap } from '../level/maps';
 
 /**
@@ -11,4 +11,8 @@ export type RoundMessage =
    * Host to a newly accepted guest: the round being played, how long it has been running
    * (seconds), and where to stand in it.
    */
-  { type: 'welcome'; map: SeededMap; seconds: number; stand: Pose };
+  | { type: 'welcome'; map: SeededMap; seconds: number; stand: Pose }
+  /** Guest to host: the guest walked into player `into` (the host passes it on to them). */
+  | { type: 'bump'; into: PlayerId }
+  /** Host to a guest: player `by` walked into them. */
+  | { type: 'bumped'; by: PlayerId };

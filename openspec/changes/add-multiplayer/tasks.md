@@ -91,6 +91,11 @@ last.
       on the map
 - [x] 5.8 Record the shared-world decisions in docs/design.md; verify they match the first six
       requirements of specs/multiplayer-round/spec.md
+- [x] 5.9 Stop players passing through each other with a torso hitbox, and play a short, low
+      grunt for both when one walks into the other; verify neither can walk through the other,
+      both hear the grunt, and a player joining on the host's spot can walk out
+- [x] 5.10 Mirror the name sign when seen from behind the player; verify it reads backwards from
+      behind and normally from the front and sides
 
 ## 6. Key, exit and endings
 

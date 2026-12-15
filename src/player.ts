@@ -1,6 +1,7 @@
 import type { Scene } from '@babylonjs/core/scene';
 import type { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Tools } from '@babylonjs/core/Misc/tools';
 // Side effect: registers the collision coordinator that moveWithCollisions needs.
@@ -61,6 +62,11 @@ export class PlayerController {
     this.moveInput = { forward: 0, strafe: 0 };
     this.held = false;
     this.syncCamera();
+  }
+
+  /** Call `listener` with whatever the player's body bumps into as it walks. */
+  onCollide(listener: (mesh: AbstractMesh) => void) {
+    this.body.onCollideObservable.add(listener);
   }
 
   /** Hand the camera over to something else: no walking or looking until reset. */

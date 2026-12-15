@@ -77,6 +77,43 @@ export const MULTIPLAYER_CONFIG = {
     lightHeightMetres: 1.2,
   },
   /**
+   * Players cannot walk through each other. Each has a hitbox the size of their figure's torso
+   * seen from above (figure.torso width and depth), from the floor to the shoulders, turning with
+   * them. Walking into someone stops you, and both players hear a short, low grunt.
+   */
+  bump: {
+    /**
+     * A player already this far inside someone's hitbox (joining on the same spot, or both
+     * stepping into the same place at once) can walk out of it freely, metres.
+     */
+    overlapToleranceMetres: 0.05,
+    /** A grunt plays only for a bump after this long without touching that player, seconds. */
+    quietSeconds: 1,
+    /**
+     * The grunt, generated in code: a low buzzing voice whose pitch falls, shaped into an "uh" by
+     * two vowel resonances, with a little breath, over in a moment.
+     */
+    grunt: {
+      /** Loudness, 0 to 1. */
+      gain: 0.18,
+      /** Pitch of the voice at the start and at the end, Hz. */
+      startHz: 125,
+      endHz: 85,
+      /** Random change in the pitch each time, as a share, 0 to 1. */
+      pitchVariation: 0.1,
+      /** How quickly it starts, and how long it lasts in all, seconds. */
+      attackSeconds: 0.02,
+      durationSeconds: 0.24,
+      /** The vowel's resonances: centre, Hz; sharpness (Q); and loudness, 0 to 1. */
+      formants: [
+        { hz: 520, q: 5, gain: 1 },
+        { hz: 1100, q: 7, gain: 0.35 },
+      ],
+      /** Breath under the voice: loudness, 0 to 1, and the centre of its band, Hz. */
+      breath: { gain: 0.25, hz: 700, q: 1.5 },
+    },
+  },
+  /**
    * Another player on the small and large maps: a dot in their figure's colour, shown only while
    * they stand on a cell this player has already seen.
    */
@@ -88,7 +125,10 @@ export const MULTIPLAYER_CONFIG = {
     /** Width of the ring, CSS pixels. */
     outlinePx: 1.5,
   },
-  /** The name above another player's figure, always turned to face the viewer. */
+  /**
+   * The name above another player's figure, always turned to face the viewer; seen from behind
+   * the player, it reads backwards.
+   */
   nameSign: {
     /** Height of the sign, metres, when near. */
     heightMetres: 0.2,

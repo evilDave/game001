@@ -35,6 +35,10 @@ export interface LobbyHooks {
   playerLeft(player: PlayerInfo): void;
   /** Where another player in the game stands now. */
   pose: NonNullable<SessionEvents<RoundMessage>['pose']>;
+  /** Host: a round message from a guest. */
+  fromPlayer: NonNullable<SessionEvents<RoundMessage>['fromPlayer']>;
+  /** Guest, once in the round: a round message from the host. */
+  fromHost: NonNullable<SessionEvents<RoundMessage>['fromHost']>;
 }
 
 /**
@@ -211,6 +215,7 @@ export class Lobby {
           session.fromHost(this.hooks.welcome(), player.id);
           this.hooks.playerJoined(player);
         },
+        fromPlayer: (from, message) => this.hooks.fromPlayer(from, message),
         ended: (end) => {
           this.setStartEnabled(true);
           this.ended(session, end, this.startStatus);
@@ -266,10 +271,13 @@ export class Lobby {
       {
         // Accepted, but the waiting screen stays until the host's welcome says what to play.
         fromHost: (message) => {
-          if (message.type !== 'welcome' || entered) return;
-          entered = true;
-          this.showScreen(undefined);
-          this.hooks.guestAccepted(message);
+          if (entered) {
+            this.hooks.fromHost(message);
+          } else if (message.type === 'welcome') {
+            entered = true;
+            this.showScreen(undefined);
+            this.hooks.guestAccepted(message);
+          }
         },
         ...this.playerEvents(),
         ended: (end) => this.ended(session, end, this.joinError),

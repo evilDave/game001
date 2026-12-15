@@ -46,14 +46,19 @@ current position, or beside where the host last stood if the host has already es
 ### Requirement: Players see each other
 
 Each other player SHALL be shown as a simple generated figure at their position, facing the way
-they face, with their name readable above it, moving smoothly. Each other player SHALL show as a
-dot on the map while they stand on a cell the viewer has already seen. Players SHALL NOT block
-one another's movement. Each player keeps their own explored map.
+they face, with their name readable above it, moving smoothly; seen from behind them, the name
+SHALL read backwards. Each other player SHALL show as a dot on the map while they stand on a cell
+the viewer has already seen. Each player keeps their own explored map.
 
 #### Scenario: Friend walks past
 
 - **WHEN** another player walks across a player's view
 - **THEN** a figure with that player's name above it moves smoothly across
+
+#### Scenario: Name from behind
+
+- **WHEN** a player looks at another player from behind
+- **THEN** the name above them reads backwards
 
 #### Scenario: Friend on the map
 
@@ -64,6 +69,23 @@ one another's movement. Each player keeps their own explored map.
 
 - **WHEN** another player stands where the viewer has never looked
 - **THEN** no dot for them shows on the viewer's map
+
+### Requirement: Players cannot pass through each other
+
+Each player SHALL have a hitbox the size of their torso, from the floor to the shoulders, turning
+with them, that other players cannot walk through. When one player walks into another, both SHALL
+hear a short, low grunt. A player inside another's hitbox SHALL be able to walk out of it.
+
+#### Scenario: Walking into a friend
+
+- **WHEN** a player walks into another player
+- **THEN** they are stopped at the other's body and have to go around
+- **AND** both players hear a short grunt
+
+#### Scenario: Starting on the same spot
+
+- **WHEN** a player finds themselves inside another player's hitbox
+- **THEN** they can walk out of it, and are stopped by it again once clear
 
 ### Requirement: A multiplayer round cannot be paused
 
