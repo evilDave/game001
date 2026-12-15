@@ -214,24 +214,26 @@ games every few seconds.
 All multiplayer values live in `src/config/multiplayer.ts` (name length, player limit, update
 rate, smoothing, touch distance, figure sizes and colours, notice timings, texts) and in a
 matching config file for the server (limits, rate limits, retention days, code length). The
-multiplayer map preset sits beside the standard one in `src/config/generation.ts`.
+multiplayer map preset sits beside the standard one in `src/config/generation.ts`. The few rules
+the game and the server must agree on (the longest name, the words in a code) sit once, in
+`shared/protocol.ts`, so the two cannot drift apart.
 
 ### 14. Where the code goes
 
 A starting layout, so work on different parts fits together. It may change as building shows
 what works; if it does, update this section in the same commit.
 
-| Path                        | What                                                                                                               |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `shared/`                   | Code used by both the game and the server: the message types and protocol version. No browser or Cloudflare APIs.  |
-| `server/`                   | The Cloudflare Worker: entry point, per-game object, registry object (history, blocks, switch, limits), admin API. |
-| `server/config.ts`          | The server's settings (decision 13).                                                                               |
-| `server/words.ts`           | The EFF short word list, as data.                                                                                  |
-| `wrangler.jsonc`            | Cloudflare's settings for the Worker, its objects, and serving `dist/` as the game's files.                        |
-| `src/net/`                  | The game's side of the connection: the transport interface and its WebSocket implementation (decision 2).          |
-| `src/multiplayer/`          | Multiplayer game code: session (start, join, notices), other players' figures, round rules (decision 5).           |
-| `src/config/multiplayer.ts` | The game's multiplayer settings and texts (decision 13).                                                           |
-| `admin.html`, `src/admin/`  | The admin page, built by Vite as a second page beside `index.html` and served at `/admin`.                         |
+| Path                        | What                                                                                                                                                                                                                                   |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `shared/`                   | Code used by both the game and the server: the message types, protocol version and shared rules. No browser or Cloudflare APIs. The round's own messages, which the server only forwards, are typed by the game in `src/multiplayer/`. |
+| `server/`                   | The Cloudflare Worker: entry point, per-game object, registry object (history, blocks, switch, limits), admin API.                                                                                                                     |
+| `server/config.ts`          | The server's settings (decision 13).                                                                                                                                                                                                   |
+| `server/words.ts`           | The EFF short word list, as data.                                                                                                                                                                                                      |
+| `wrangler.jsonc`            | Cloudflare's settings for the Worker, its objects, and serving `dist/` as the game's files.                                                                                                                                            |
+| `src/net/`                  | The game's side of the connection: the transport interface and its WebSocket implementation (decision 2).                                                                                                                              |
+| `src/multiplayer/`          | Multiplayer game code: session (start, join, notices), other players' figures, round rules (decision 5).                                                                                                                               |
+| `src/config/multiplayer.ts` | The game's multiplayer settings and texts (decision 13).                                                                                                                                                                               |
+| `admin.html`, `src/admin/`  | The admin page, built by Vite as a second page beside `index.html` and served at `/admin`.                                                                                                                                             |
 
 The host's rule-deciding module in `src/multiplayer/` has no rendering in it, so it can move to
 the server later (decision 2).

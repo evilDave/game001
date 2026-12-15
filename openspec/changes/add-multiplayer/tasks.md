@@ -30,9 +30,9 @@ last.
 
 ## 2. Messages and connection
 
-- [ ] 2.1 Define the message types and protocol version in one file used by the game and the
+- [x] 2.1 Define the message types and protocol version in one file used by the game and the
       server; verify both type-check against it
-- [ ] 2.2 Add the multiplayer settings file `src/config/multiplayer.ts` and the server's config
+- [x] 2.2 Add the multiplayer settings file `src/config/multiplayer.ts` and the server's config
       file, with units noted; verify no multiplayer number is written anywhere else
 - [ ] 2.3 Write the game's transport interface and its WebSocket implementation (connect, send,
       receive, connection lost, version mismatch); verify from the browser console that two
