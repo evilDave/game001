@@ -87,7 +87,7 @@ last.
       verify a friend in unexplored space shows no dot
 - [x] 5.6 Make Esc, the pause button and switching away stop only the player's own control in
       multiplayer, with one clock from the round's start; verify the other window keeps playing
-- [ ] 5.7 Leave the creature out of multiplayer rounds entirely; verify it is not seen, heard or
+- [x] 5.7 Leave the creature out of multiplayer rounds entirely; verify it is not seen, heard or
       on the map
 - [ ] 5.8 Record the shared-world decisions in docs/design.md; verify they match the first six
       requirements of specs/multiplayer-round/spec.md

@@ -59,6 +59,8 @@ export class EscapeRound {
   private finished = false;
   /** Whether the creature is in this round: the player can choose to play without it. */
   private withCreature = true;
+  /** False for a round that has no creature at all (multiplayer): it is not even started. */
+  private creatureAllowed = true;
   /** The clock, seconds: in single-player it runs only while the player is in the game. */
   private elapsedSeconds = 0;
   /**
@@ -96,8 +98,12 @@ export class EscapeRound {
     });
   }
 
-  /** Clear the last round and set up a new one on a freshly built level. */
-  start(level: Level, built: BuiltLevel, random: Random) {
+  /**
+   * Clear the last round and set up a new one on a freshly built level. Without `creatureAllowed`
+   * (a multiplayer round) the creature is left out entirely: not started, so it draws none of the
+   * round's random numbers, and never seen, heard or shown on the map.
+   */
+  start(level: Level, built: BuiltLevel, random: Random, creatureAllowed = true) {
     for (const prop of this.props) prop.mesh.dispose();
     this.door?.dispose();
     this.door = undefined;
@@ -119,7 +125,9 @@ export class EscapeRound {
     this.keyProp = this.makeKey(built);
     if (this.keyProp) this.keyWalking = walkingDistances(level, this.keyProp);
     this.keyGlitch.start(this.keyProp);
-    this.creature.start(level, random, this.player.position);
+    this.creatureAllowed = creatureAllowed;
+    if (creatureAllowed) this.creature.start(level, random, this.player.position);
+    else this.withCreature = false;
     this.sounds.reset(this.creature.metresWalked);
   }
 
@@ -140,7 +148,7 @@ export class EscapeRound {
 
   /** Play this round with the creature, or without it (it is hidden and harmless). */
   setWithCreature(withCreature: boolean) {
-    this.withCreature = withCreature;
+    this.withCreature = withCreature && this.creatureAllowed;
   }
 
   /** Advance by dt seconds. */

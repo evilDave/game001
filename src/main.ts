@@ -152,9 +152,10 @@ const spawnOf = (l: Level) => ({ ...cellCenter(l, l.spawn), yaw: facingToYaw(l.s
 /**
  * Make a map, build it, and start a round on it with the player at its start. The map is `seeded`
  * if given (the same seed and settings always give the same map and objects), otherwise a fresh
- * one of the kind chosen in the dev menu (standard if none).
+ * one of the kind chosen in the dev menu (standard if none). Without `creatureAllowed` the round
+ * has no creature at all (multiplayer).
  */
-function newRound(seeded?: SeededMap) {
+function newRound(seeded?: SeededMap, creatureAllowed = true) {
   seededMap = seeded;
   const random = createRandom(seeded?.seed ?? randomSeed());
   built?.dispose();
@@ -163,7 +164,7 @@ function newRound(seeded?: SeededMap) {
   built = buildLevel(scene, level, materials, random);
   player.reset(spawnOf(level));
   setWhite(0);
-  round.start(level, built, random);
+  round.start(level, built, random, creatureAllowed);
   started = false;
   refresh();
 }
@@ -280,8 +281,7 @@ function newMultiplayerRound(
   seeded: SeededMap = { seed: randomSeed(), settings: MULTIPLAYER_GENERATION_CONFIG },
   seconds = 0,
 ) {
-  newRound(seeded);
-  round.setWithCreature(false);
+  newRound(seeded, false);
   round.runClockFrom(seconds);
   started = true;
 }
