@@ -1,0 +1,38 @@
+import type { Pose } from '../../shared/protocol';
+import { MULTIPLAYER_CONFIG } from '../config/multiplayer';
+import { PLAYER_CONFIG } from '../config/player';
+import { isFloor, type Level } from '../level/level';
+import { hasLineOfSight } from '../level/sight';
+
+/**
+ * Where a newly accepted player should appear: on open floor a short way from `host`, in sight of
+ * them and clear of walls, facing the way the host faces. Directions are tried in the configured
+ * order; if none fits, the new player stands where the host stands (players do not block each
+ * other). No rendering here.
+ */
+export function standBeside(level: Level, host: Pose): Pose {
+  const { distanceMetres, anglesDegrees } = MULTIPLAYER_CONFIG.joinBeside;
+  for (const degrees of anglesDegrees) {
+    const angle = host.yaw + (degrees * Math.PI) / 180;
+    const spot = {
+      x: host.x + Math.sin(angle) * distanceMetres,
+      z: host.z + Math.cos(angle) * distanceMetres,
+    };
+    if (clearOfWalls(level, spot) && hasLineOfSight(level, host, spot)) {
+      return { ...spot, yaw: host.yaw };
+    }
+  }
+  return { ...host };
+}
+
+/** Whether a player's body standing at `spot` touches only open floor cells. */
+function clearOfWalls(level: Level, spot: { x: number; z: number }): boolean {
+  const r = PLAYER_CONFIG.bodyRadius;
+  return [-r, r].every((dx) =>
+    [-r, r].every((dz) => {
+      const col = Math.floor((spot.x + dx) / level.cellSize);
+      const row = level.rows - 1 - Math.floor((spot.z + dz) / level.cellSize);
+      return isFloor(level, col, row);
+    }),
+  );
+}

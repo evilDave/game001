@@ -77,7 +77,7 @@ last.
 
 - [x] 5.1 Add the multiplayer map preset and let a round be started from a given seed and map
       settings; verify the same seed gives the same map and objects in two windows
-- [ ] 5.2 Send the welcome snapshot and build the guest's world from it, placing the guest on
+- [x] 5.2 Send the welcome snapshot and build the guest's world from it, placing the guest on
       open floor beside the host; verify a guest joining mid-round stands next to the host
 - [ ] 5.3 Send position updates at the configured rate and keep each other player's last position
       on every browser; verify with the dev lights or console that updates arrive

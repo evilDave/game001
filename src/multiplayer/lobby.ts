@@ -2,6 +2,7 @@ import { cleanName, SHARED_RULES } from '../../shared/protocol';
 import { MULTIPLAYER_CONFIG } from '../config/multiplayer';
 import { browserId, saveName, savedName } from './identity';
 import { JoinNotice } from './joinNotice';
+import type { RoundMessage } from './roundMessages';
 import { Session, type SessionEnd } from './session';
 
 function element<T extends HTMLElement>(id: string): T {
@@ -16,8 +17,12 @@ const TEXT = MULTIPLAYER_CONFIG.text;
 export interface LobbyHooks {
   /** The host's game was created: start its round and enter it. */
   hostStarted(): void;
-  /** The host let this player in: start their round, ready to enter with a click or tap. */
-  guestAccepted(): void;
+  /** Host: what to send a newly accepted player, so they enter the round being played. */
+  welcome(): Extract<RoundMessage, { type: 'welcome' }>;
+  /**
+   * The host let this player in and sent the round: start it, ready to enter with a click or tap.
+   */
+  guestAccepted(welcome: Extract<RoundMessage, { type: 'welcome' }>): void;
   /** The game this player was in is over for them: stop playing (a screen says why). */
   leftGame(): void;
   /** The player has read why their game ended: back to the start screen, as on first opening. */
@@ -48,7 +53,7 @@ export class Lobby {
   private readonly inviteCode = element<HTMLElement>('invite-code');
   private readonly inviteCopied = element<HTMLElement>('invite-copied');
   private readonly joinNotice = new JoinNotice();
-  private current: Session | undefined;
+  private current: Session<RoundMessage> | undefined;
   private copiedTimer: ReturnType<typeof setTimeout> | undefined;
   private touchMode = false;
   /** Set when leaving the page ended a game, so coming back to the page reloads it. */
@@ -117,7 +122,7 @@ export class Lobby {
   }
 
   /** The game this player is in, or is asking to join. */
-  get session(): Session | undefined {
+  get session(): Session<RoundMessage> | undefined {
     return this.current;
   }
 
@@ -183,7 +188,7 @@ export class Lobby {
     if (!name) return;
     showText(this.startStatus, TEXT.starting);
     this.setStartEnabled(false);
-    const session: Session = new Session(
+    const session: Session<RoundMessage> = new Session(
       { name, start: true, browserId: browserId() },
       {
         started: () => {
@@ -194,6 +199,7 @@ export class Lobby {
           this.hooks.notice(this.touchMode ? TEXT.inviteHint.touch : TEXT.inviteHint.mouse);
         },
         joinRequest: (player) => this.joinNotice.add(player),
+        playerJoined: (player) => session.fromHost(this.hooks.welcome(), player.id),
         joinWithdrawn: (id) => this.joinNotice.remove(id),
         playerLeft: (player) => this.hooks.notice(TEXT.playerLeft.replace('{name}', player.name)),
         ended: (end) => {
@@ -233,12 +239,16 @@ export class Lobby {
       return;
     }
     this.showScreen(this.waitingScreen);
-    const session: Session = new Session(
+    let entered = false;
+    const session: Session<RoundMessage> = new Session(
       { name, start: false, code },
       {
-        accepted: () => {
+        // Accepted, but the waiting screen stays until the host's welcome says what to play.
+        fromHost: (message) => {
+          if (message.type !== 'welcome' || entered) return;
+          entered = true;
           this.showScreen(undefined);
-          this.hooks.guestAccepted();
+          this.hooks.guestAccepted(message);
         },
         playerLeft: (player) => this.hooks.notice(TEXT.playerLeft.replace('{name}', player.name)),
         ended: (end) => this.ended(session, end, this.joinError),
@@ -257,7 +267,7 @@ export class Lobby {
    * A session ended. If the player was in the game, they leave it and a screen says why;
    * otherwise the screen they started or joined from says why.
    */
-  private ended(session: Session, end: SessionEnd, before: HTMLElement): void {
+  private ended(session: Session<RoundMessage>, end: SessionEnd, before: HTMLElement): void {
     if (session !== this.current) return;
     this.current = undefined;
     this.joinNotice.close();

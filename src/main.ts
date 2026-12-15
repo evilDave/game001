@@ -32,6 +32,7 @@ import { DevMenu } from './dev/devMenu';
 import { DevLights } from './dev/devLights';
 import { Lobby } from './multiplayer/lobby';
 import { MULTIPLAYER_CONFIG } from './config/multiplayer';
+import { standBeside } from './multiplayer/standBeside';
 
 const canvas = document.getElementById('renderCanvas') as HTMLCanvasElement;
 const overlay = document.getElementById('overlay') as HTMLElement;
@@ -142,6 +143,8 @@ const round = new EscapeRound(
 
 let level: Level;
 let built: BuiltLevel | undefined;
+/** The seed and settings the current round's map was made from, if it was given them. */
+let seededMap: SeededMap | undefined;
 const spawnOf = (l: Level) => ({ ...cellCenter(l, l.spawn), yaw: facingToYaw(l.spawn.facing) });
 
 /**
@@ -150,6 +153,7 @@ const spawnOf = (l: Level) => ({ ...cellCenter(l, l.spawn), yaw: facingToYaw(l.s
  * one of the kind chosen in the dev menu (standard if none).
  */
 function newRound(seeded?: SeededMap) {
+  seededMap = seeded;
   const random = createRandom(seeded?.seed ?? randomSeed());
   built?.dispose();
   const make = seeded ? generatedMap(seeded.settings) : mapById(dev.mapId).make;
@@ -166,10 +170,16 @@ const lobby = new Lobby({
     newMultiplayerRound();
     enterGame();
   },
+  welcome: () => ({
+    type: 'welcome',
+    map: seededMap!,
+    stand: standBeside(level, { ...player.position, yaw: player.yawRadians }),
+  }),
   // A guest may have waited a while for the host, so the browser no longer counts their click as
   // a reason to capture the mouse: they click once more to enter.
-  guestAccepted: () => {
-    newMultiplayerRound();
+  guestAccepted: ({ map, stand }) => {
+    newMultiplayerRound(map);
+    player.reset(stand);
     refresh();
   },
   leftGame: () => {

@@ -10,6 +10,16 @@ export const MULTIPLAYER_CONFIG = {
     /** How long to wait for the server to answer before saying multiplayer is not available, seconds. */
     connectTimeoutSeconds: 8,
   },
+  /** Where a newly accepted player appears: beside the host, on open floor in sight of them. */
+  joinBeside: {
+    /** How far from the host, metres. */
+    distanceMetres: 1.5,
+    /**
+     * Directions tried in turn, degrees from the way the host faces (positive to the right); the
+     * first that is clear of walls is used.
+     */
+    anglesDegrees: [90, -90, 180, 135, -135, 45, -45, 0],
+  },
   /** How often each browser sends where its player stands, times per second. */
   poseUpdatesPerSecond: 10,
   /** Keys in the browser's storage (localStorage). */
