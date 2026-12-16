@@ -80,9 +80,13 @@ not to a WebSocket. Later moves this leaves open:
 - **Position updates:** each browser sends its position and facing about 10 times a second
   (configurable); the server fans each one out to the other players of the game directly, not
   via the host. Other players are drawn slightly in the past and eased between updates.
-- **Requests to the host:** "I looked closer at object N", "I walked into the crack". The host
-  decides and broadcasts the result (who got the key, where the exit is, who escaped, the
-  ending). Objects are identified by their index in placement order, which the seed fixes.
+- **Requests to the host:** "I looked closer at the key's object", "I walked into the crack".
+  The host decides and broadcasts the result (who got the key, where the exit is, who escaped,
+  the ending) as a list of events that every browser applies in order. Only the key's object has
+  an effect others share (the seed fixes which one it is), so the request names no object; the
+  others only show their message to the player looking. Only the host gives out keys, so a guest
+  holding one is sure to be let out: their pull into the light starts at once, and the host is
+  told.
 - **Round results:** when a round ends, the host also sends the server its result (won and the
   time, or who was abandoned, or not finished) for the history (decision 10).
 - **Welcome snapshot:** when a guest is accepted, the host sends the seed, map settings, where to

@@ -1,5 +1,6 @@
 import type { PlayerId, Pose } from '../../shared/protocol';
 import type { SeededMap } from '../level/maps';
+import type { RoundEvent, RoundSnapshot } from './roundState';
 
 /**
  * A multiplayer round's own messages, between the host and the guests. The server only forwards
@@ -8,11 +9,19 @@ import type { SeededMap } from '../level/maps';
  */
 export type RoundMessage =
   /**
-   * Host to a newly accepted guest: the round being played, how long it has been running
-   * (seconds), and where to stand in it.
+   * Host to a guest: the round being played, how long it has been running (seconds), where to
+   * stand in it, and its shared state (where the crack is, who holds a key, who is out, and how it
+   * ended if it has). Sent to a newly accepted guest, and to every guest when the host starts the
+   * next round.
    */
-  | { type: 'welcome'; map: SeededMap; seconds: number; stand: Pose }
+  | { type: 'welcome'; map: SeededMap; seconds: number; stand: Pose; round: RoundSnapshot }
   /** Guest to host: the guest walked into player `into` (the host passes it on to them). */
   | { type: 'bump'; into: PlayerId }
   /** Host to a guest: player `by` walked into them. */
-  | { type: 'bumped'; by: PlayerId };
+  | { type: 'bumped'; by: PlayerId }
+  /** Guest to host: the guest looked closer at the key's object. */
+  | { type: 'take-key' }
+  /** Guest to host: the guest, holding a key, walked into the crack and is being pulled in. */
+  | { type: 'escape' }
+  /** Host to every guest: what the host decided, in order. */
+  | { type: 'events'; events: RoundEvent[] };

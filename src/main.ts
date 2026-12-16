@@ -37,6 +37,11 @@ import { OtherPoses, PoseSender } from './multiplayer/poses';
 import { OtherPlayers } from './multiplayer/otherPlayers';
 import { Bumps } from './multiplayer/bumps';
 import { GruntSound } from './audio/gruntSound';
+import { SharedRound } from './multiplayer/sharedRound';
+import type { RoundRules } from './roundRules';
+import type { RoundSnapshot } from './multiplayer/roundState';
+import type { PlayerId } from '../shared/protocol';
+import { hasLineOfSight } from './level/sight';
 
 const canvas = document.getElementById('renderCanvas') as HTMLCanvasElement;
 const overlay = document.getElementById('overlay') as HTMLElement;
@@ -156,9 +161,10 @@ const spawnOf = (l: Level) => ({ ...cellCenter(l, l.spawn), yaw: facingToYaw(l.s
  * Make a map, build it, and start a round on it with the player at its start. The map is `seeded`
  * if given (the same seed and settings always give the same map and objects), otherwise a fresh
  * one of the kind chosen in the dev menu (standard if none). Without `creatureAllowed` the round
- * has no creature at all (multiplayer).
+ * has no creature at all (multiplayer). `rules` decide the key and the exit (single-player's if
+ * not given).
  */
-function newRound(seeded?: SeededMap, creatureAllowed = true) {
+function newRound(seeded?: SeededMap, creatureAllowed = true, rules?: RoundRules) {
   seededMap = seeded;
   const random = createRandom(seeded?.seed ?? randomSeed());
   built?.dispose();
@@ -167,7 +173,7 @@ function newRound(seeded?: SeededMap, creatureAllowed = true) {
   built = buildLevel(scene, level, materials, random);
   player.reset(spawnOf(level));
   setWhite(0);
-  round.start(level, built, random, creatureAllowed);
+  round.start(level, built, random, creatureAllowed, rules);
   started = false;
   refresh();
 }
@@ -176,6 +182,12 @@ const otherPoses = new OtherPoses();
 const poseSender = new PoseSender();
 const otherPlayers = new OtherPlayers(scene, otherPoses);
 const bumps = new Bumps(() => gruntSound.play());
+/** A multiplayer round's key, exit and endings, decided by the host. */
+const shared = new SharedRound(round, {
+  notice: (text) => hud.showMessage(text, MULTIPLAYER_CONFIG.noticeSeconds),
+  changed: () => {},
+  over: () => {},
+});
 const lobby = new Lobby({
   hostStarted: () => {
     newMultiplayerRound();
@@ -186,11 +198,12 @@ const lobby = new Lobby({
     map: seededMap!,
     seconds: round.seconds,
     stand: standBeside(level, { ...player.position, yaw: player.yawRadians }),
+    round: shared.snapshot(),
   }),
   // A guest may have waited a while for the host, so the browser no longer counts their click as
   // a reason to capture the mouse: they click once more to enter.
-  guestAccepted: ({ map, seconds, stand }) => {
-    newMultiplayerRound(map, seconds);
+  guestAccepted: ({ map, seconds, stand, round: snapshot }) => {
+    newMultiplayerRound(map, seconds, snapshot);
     player.reset(stand);
     refresh();
   },
@@ -208,14 +221,22 @@ const lobby = new Lobby({
     newRound();
   },
   notice: (text) => hud.showMessage(text, MULTIPLAYER_CONFIG.noticeSeconds),
-  playerJoined: () => poseSender.resend(),
-  playerLeft: (p) => otherPoses.remove(p.id),
+  playerJoined: (p) => {
+    poseSender.resend();
+    shared.playerJoined(p);
+  },
+  playerLeft: (p) => {
+    otherPoses.remove(p.id);
+    shared.playerLeft(p.id);
+  },
   pose: (from, pose) => otherPoses.receive(from, pose, performance.now() / 1000),
   fromPlayer: (from, message) => {
     if (message.type === 'bump') bumps.guestWalkedInto(lobby.session!, from, message.into);
+    else shared.fromPlayer(from, message);
   },
   fromHost: (message) => {
     if (message.type === 'bumped') bumps.walkedIntoBy();
+    else shared.fromHost(message);
   },
 });
 // Walking into another player's figure stops this player (its hitbox), and both grunt.
@@ -294,15 +315,18 @@ function play(withCreature: boolean) {
 
 /**
  * Start a multiplayer round on `seeded`, by default a fresh multiplayer map, `seconds` after the
- * round began (0 for the host starting it). It is played without the creature, and nobody can
- * pause it: its clock runs on while this player is out of the game.
+ * round began (0 for the host starting it), in the state `snapshot` describes if it is under way.
+ * It is played without the creature, with the shared rules, and nobody can pause it: its clock
+ * runs on while this player is out of the game.
  */
 function newMultiplayerRound(
   seeded: SeededMap = { seed: randomSeed(), settings: MULTIPLAYER_GENERATION_CONFIG },
   seconds = 0,
+  snapshot?: RoundSnapshot,
 ) {
-  newRound(seeded, false);
+  newRound(seeded, false, shared);
   round.runClockFrom(seconds);
+  shared.start(lobby.session!, snapshot);
   started = true;
 }
 
@@ -344,6 +368,21 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) leaveTouchPlay();
 });
 
+/**
+ * Host: where every player stands now, for passing keys on by touch: this player as they are, the
+ * others as last heard from (the referee leaves out those who are out).
+ */
+function insidePositions(): Map<PlayerId, { x: number; z: number }> {
+  const positions = new Map<PlayerId, { x: number; z: number }>();
+  const you = lobby.session?.you;
+  if (you !== undefined && !escaping && !shared.isOut) positions.set(you, player.position);
+  for (const [id, poses] of otherPoses.all) {
+    const latest = poses.at(-1);
+    if (latest) positions.set(id, latest.pose);
+  }
+  return positions;
+}
+
 const devLights = new DevLights();
 engine.runRenderLoop(() => {
   const dt = Math.min(engine.getDeltaTime() / 1000, RENDERING_CONFIG.maxFrameTimeSeconds);
@@ -355,6 +394,10 @@ engine.runRenderLoop(() => {
   }
   minimap.setOthers(otherPlayers.drawn);
   round.update(dt);
+  // The host passes keys on between players who touch.
+  if (session?.isHost && session.inGame && !roundOver) {
+    shared.update(insidePositions(), (a, b) => hasLineOfSight(level, a, b));
+  }
   if (session?.inGame && started && !roundOver) {
     const pose = { ...player.position, yaw: player.yawRadians };
     poseSender.update(dt, pose, (p) => session.sendPose(p));

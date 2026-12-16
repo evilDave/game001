@@ -105,10 +105,10 @@ last.
 - [x] 6.2 Write the host's rule-deciding module with no rendering in it: key found, key copied by
       touch, escapes, endings, and passing a key on when the last holder disconnects; verify each
       rule by driving it from the console or a small script
-- [ ] 6.3 Implement finding the key in multiplayer: the request to the host, one winner, the
+- [x] 6.3 Implement finding the key in multiplayer: the request to the host, one winner, the
       object vanishing and the crack appearing for all, the notice of who found it; verify two
       near-simultaneous clicks give one key
-- [ ] 6.4 Implement copying a key by touch with its sound, icon and notice; verify it passes when
+- [x] 6.4 Implement copying a key by touch with its sound, icon and notice; verify it passes when
       bumping and not across a room or through a wall
 - [ ] 6.5 Implement leaving through the crack: holders are pulled in and wait on the who-is-out
       screen, non-holders get the "you need a key" notice; a player joining after the host has

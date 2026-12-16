@@ -222,6 +222,45 @@ export const MULTIPLAYER_CONFIG = {
     no: { mouse: 'No (N)', touch: 'No' },
     /** Over the game when another player leaves. {name} becomes their name. */
     playerLeft: '{name} left the game.',
+    /** Notices over the game about keys and the crack. {name} becomes the other player's name. */
+    keyFound: '{name} found the key. Look for the crack of light.',
+    keyCopied: '{name} gave you a copy of the key.',
+    keyPassed: '{name} left the game, so their key passed to you.',
+    gotOut: '{name} got out.',
+    needKey: 'You need a key to go through.',
+    /** Stands in for the name of a player who is no longer known. */
+    someone: 'Someone',
+    /** The screen an escaped player waits on, listing every player in the game. */
+    out: {
+      title: 'You got out. Waiting for the others…',
+      /** One line per player. {name} becomes their name. */
+      player: {
+        out: '{name}: out',
+        withKey: '{name}: inside, has a key',
+        withoutKey: '{name}: inside, no key',
+      },
+      /** After this player's own name. */
+      you: ' (you)',
+    },
+    /** The end of a multiplayer round. {time} becomes the round's time, as minutes:seconds. */
+    ending: {
+      won: 'Everyone escaped in {time}.',
+      /** To those who got out. {names} becomes who was left behind. */
+      abandoned: 'You abandoned {names}. But at least you survived, yay.',
+      /** Under it: how many got out, of everyone in the game. */
+      score: 'Score: {escaped} of {total}',
+      /** To those left behind. */
+      leftBehind: 'The others left without you.',
+      /** Joining a list of names: between all but the last two, and before the last. */
+      namesSeparator: ', ',
+      namesLastSeparator: ' and ',
+      /** The host's button for the next round. */
+      playAgain: 'Play again',
+      /** What guests see instead, while the host decides. */
+      waitForHost: 'Waiting for the host to start the next round.',
+      /** To a player let in after the round ended. */
+      joinedAfter: 'The round is over. Waiting for the host to start the next one.',
+    },
     /** The screen when a game ends for this player, and its button back to the start screen. */
     hostLeft: 'The host left, so the game is over.',
     stopped: 'The game was stopped.',

@@ -13,6 +13,8 @@ export interface RoundActions {
   openExit(wall: number): void;
   /** How many wall faces the crack could appear on. */
   readonly wallCount: number;
+  /** How long the round has been played, seconds. */
+  readonly seconds: number;
   /** Whether this player holds a key. */
   readonly holdsKey: boolean;
   /** Pull this player into the light: they leave the round. */

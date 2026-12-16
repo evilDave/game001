@@ -229,9 +229,10 @@ export class Lobby {
   private playerEvents(): SessionEvents<RoundMessage> {
     return {
       playerJoined: (player) => this.hooks.playerJoined(player),
+      // The notice first, so one about what follows (a key passed on) shows after it.
       playerLeft: (player) => {
-        this.hooks.playerLeft(player);
         this.hooks.notice(TEXT.playerLeft.replace('{name}', player.name));
+        this.hooks.playerLeft(player);
       },
       pose: (from, pose) => this.hooks.pose(from, pose),
     };
