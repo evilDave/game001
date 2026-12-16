@@ -113,7 +113,7 @@ last.
 - [x] 6.5 Implement leaving through the crack: holders are pulled in and wait on the who-is-out
       screen, non-holders get the "you need a key" notice; a player joining after the host has
       escaped appears beside where the host last stood; verify all three
-- [ ] 6.6 Implement the endings: everyone escaped with the time, and the abandonment ending with
+- [x] 6.6 Implement the endings: everyone escaped with the time, and the abandonment ending with
       names and score for those out and its own text for those left; verify both with three
       windows
 - [ ] 6.7 Implement playing again for everyone still in the game, started by the host; verify all

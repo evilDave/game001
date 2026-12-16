@@ -235,6 +235,11 @@ export class EscapeRound implements RoundActions {
     }
   }
 
+  /** Whether this player is being pulled into the light. */
+  get isEscaping(): boolean {
+    return this.intoLight !== undefined;
+  }
+
   /**
    * Stop the round where it is for this player: the creature and the key's sounds stop. Alone,
    * the clock stops with it; in multiplayer it runs on until the round ends for everyone.

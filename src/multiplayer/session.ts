@@ -5,6 +5,7 @@ import type {
   PlayerInfo,
   Pose,
   Refusal,
+  RoundResult,
   ServerMessage,
 } from '../../shared/protocol';
 import type { ConnectRequest, Transport } from '../net/transport';
@@ -99,6 +100,11 @@ export class Session<P = unknown> {
   /** Host: a round message to one player, or to every guest. */
   fromHost(payload: P, to?: PlayerId): void {
     this.transport.send({ type: 'from-host', to, payload });
+  }
+
+  /** Host: how a round ended, for the admin's history. */
+  sendRoundResult(result: RoundResult): void {
+    this.transport.send({ type: 'round-result', result });
   }
 
   /** Leave the game (or stop asking to join). */

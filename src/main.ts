@@ -43,6 +43,9 @@ import type { RoundSnapshot } from './multiplayer/roundState';
 import type { PlayerId } from '../shared/protocol';
 import { hasLineOfSight } from './level/sight';
 import { OutScreen } from './multiplayer/outScreen';
+import { endingText, roundResult } from './multiplayer/ending';
+import type { Ending } from './multiplayer/roundState';
+import { formatTime } from './formatTime';
 import type { PlayerInfo } from '../shared/protocol';
 
 const canvas = document.getElementById('renderCanvas') as HTMLCanvasElement;
@@ -50,6 +53,8 @@ const overlay = document.getElementById('overlay') as HTMLElement;
 const enterTitle = document.getElementById('enter-title') as HTMLElement;
 const endScreen = document.getElementById('end-screen') as HTMLElement;
 const endText = document.getElementById('end-text') as HTMLElement;
+const endDetail = document.getElementById('end-detail') as HTMLElement;
+const endPlayChoice = document.getElementById('end-play-choice') as HTMLElement;
 const playChoice = document.getElementById('play-choice') as HTMLElement;
 /** The start and end screens' buttons, each starting a round with or without the creature. */
 const playButtons: [id: string, label: string, again: boolean, withCreature: boolean][] = [
@@ -99,12 +104,6 @@ const keySounds = new KeySounds();
 const escapeTune = new EscapeTune();
 const gruntSound = new GruntSound();
 
-/** Minutes and seconds, like 3:07. */
-function formatTime(seconds: number): string {
-  const whole = Math.floor(seconds);
-  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
-}
-
 let roundOver = false;
 /**
  * True once the player has started this round with one of the play buttons: from then on the
@@ -115,10 +114,17 @@ let started = false;
 let escaping = false;
 const hud = new Hud(() => round.interact());
 const minimap = new Minimap(player, camera);
-/** Show the end screen with `text`, and leave play. */
-function endRound(text: string) {
+/**
+ * Show the end screen with `text`, and `detail` under it if given, and leave play. A multiplayer
+ * round's end screen has no single-player buttons.
+ */
+function endRound(text: string, detail?: string, multiplayer = false) {
   roundOver = true;
+  outScreen.show(false);
   endText.textContent = text;
+  endDetail.textContent = detail ?? '';
+  endDetail.hidden = detail === undefined;
+  endPlayChoice.hidden = multiplayer;
   endScreen.hidden = false;
   document.exitPointerLock();
   leaveTouchPlay();
@@ -147,7 +153,12 @@ const round = new EscapeRound(
     setWhite(0, ESCAPE_CONFIG.white.fadeOutSeconds);
     // Out of a multiplayer round: wait for the others, on a screen saying who is out. The player
     // stays where they went in, so a player let in now appears there.
+    // If that ended the round, its ending shows instead.
     if (lobby.inGame) {
+      if (shared.state.ending) {
+        showEnding(shared.state.ending);
+        return;
+      }
       outScreen.show(true);
       updateOutScreen();
       document.exitPointerLock();
@@ -203,8 +214,19 @@ function updateOutScreen() {
 const shared = new SharedRound(round, {
   notice: (text) => hud.showMessage(text, MULTIPLAYER_CONFIG.noticeSeconds),
   changed: () => updateOutScreen(),
-  over: () => {},
+  over: (ending) => {
+    const session = lobby.session;
+    if (session?.isHost) session.sendRoundResult(roundResult(ending, (id) => shared.nameOf(id)));
+    round.end();
+    // A player being pulled into the light sees the ending once they are through.
+    if (!round.isEscaping) showEnding(ending);
+  },
 });
+/** Show how a multiplayer round ended, as this player sees it. */
+function showEnding(ending: Ending) {
+  const { title, detail } = endingText(ending, lobby.session?.you, (id) => shared.nameOf(id));
+  endRound(title, detail, true);
+}
 const lobby = new Lobby({
   hostStarted: () => {
     newMultiplayerRound();
@@ -226,6 +248,7 @@ const lobby = new Lobby({
   },
   leftGame: () => {
     outScreen.show(false);
+    endScreen.hidden = true;
     otherPoses.clear();
     otherPlayers.clear();
     bumps.clear();
