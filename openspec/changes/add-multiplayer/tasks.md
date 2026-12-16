@@ -116,9 +116,9 @@ last.
 - [x] 6.6 Implement the endings: everyone escaped with the time, and the abandonment ending with
       names and score for those out and its own text for those left; verify both with three
       windows
-- [ ] 6.7 Implement playing again for everyone still in the game, started by the host; verify all
+- [x] 6.7 Implement playing again for everyone still in the game, started by the host; verify all
       windows enter a new map under the same code
-- [ ] 6.8 Record the key, exit and ending decisions in docs/design.md; verify they match the rest
+- [x] 6.8 Record the key, exit and ending decisions in docs/design.md; verify they match the rest
       of specs/multiplayer-round/spec.md
 
 ## 7. Admin

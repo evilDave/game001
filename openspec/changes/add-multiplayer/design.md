@@ -91,7 +91,10 @@ not to a WebSocket. Later moves this leaves open:
   time, or who was abandoned, or not finished) for the history (decision 10).
 - **Welcome snapshot:** when a guest is accepted, the host sends the seed, map settings, where to
   stand, who is in the game, who holds a key, the exit if open, who has escaped, and the round's
-  start time.
+  start time, and how the round ended if it has: a player accepted after a round has ended waits
+  on the end screen and enters the next round with everyone (the owner's choice, 16 December
+  2026). Playing again sends every guest a fresh welcome, each with a spot of their own beside
+  the host.
 - Messages are JSON with a protocol version. A browser running an old cached copy of the game is
   told to reload instead of misbehaving. The message types live in one file used by both the game
   and the server.
@@ -249,7 +252,7 @@ what works; if it does, update this section in the same commit.
 | `server/words.ts`           | The EFF short word list, as data.                                                                                                                                                                                                      |
 | `wrangler.jsonc`            | Cloudflare's settings for the Worker, its objects, and serving `dist/` as the game's files.                                                                                                                                            |
 | `src/net/`                  | The game's side of the connection: the transport interface and its WebSocket implementation (decision 2).                                                                                                                              |
-| `src/multiplayer/`          | Multiplayer game code: session (start, join, notices), other players' figures, round rules (decision 5).                                                                                                                               |
+| `src/multiplayer/`          | Multiplayer game code: session (start, join, notices), other players' figures, round rules (decision 5; the round-rules interface itself and single-player's rules are in `src/roundRules.ts`).                                        |
 | `src/config/multiplayer.ts` | The game's multiplayer settings and texts (decision 13).                                                                                                                                                                               |
 | `admin.html`, `src/admin/`  | The admin page, built by Vite as a second page beside `index.html` and served at `/admin`.                                                                                                                                             |
 

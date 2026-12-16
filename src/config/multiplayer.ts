@@ -19,6 +19,8 @@ export const MULTIPLAYER_CONFIG = {
      * first that is clear of walls is used.
      */
     anglesDegrees: [90, -90, 180, 135, -135, 45, -45, 0],
+    /** Least distance from where another player stands, so two do not appear on one spot, metres. */
+    clearOfOthersMetres: 1,
   },
   /**
    * How often each browser sends where its player stands, times per second. It is sent only when
@@ -258,8 +260,8 @@ export const MULTIPLAYER_CONFIG = {
       playAgain: 'Play again',
       /** What guests see instead, while the host decides. */
       waitForHost: 'Waiting for the host to start the next round.',
-      /** To a player let in after the round ended. */
-      joinedAfter: 'The round is over. Waiting for the host to start the next one.',
+      /** To a player let in after the round ended (who also sees waitForHost). */
+      joinedAfter: 'You joined after the round ended.',
     },
     /** The screen when a game ends for this player, and its button back to the start screen. */
     hostLeft: 'The host left, so the game is over.',

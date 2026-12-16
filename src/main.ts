@@ -40,6 +40,7 @@ import { GruntSound } from './audio/gruntSound';
 import { SharedRound } from './multiplayer/sharedRound';
 import type { RoundRules } from './roundRules';
 import type { RoundSnapshot } from './multiplayer/roundState';
+import type { RoundMessage } from './multiplayer/roundMessages';
 import type { PlayerId } from '../shared/protocol';
 import { hasLineOfSight } from './level/sight';
 import { OutScreen } from './multiplayer/outScreen';
@@ -55,6 +56,10 @@ const endScreen = document.getElementById('end-screen') as HTMLElement;
 const endText = document.getElementById('end-text') as HTMLElement;
 const endDetail = document.getElementById('end-detail') as HTMLElement;
 const endPlayChoice = document.getElementById('end-play-choice') as HTMLElement;
+/** The multiplayer end screen: the host's button for the next round, or the guests' wait. */
+const mpEndChoice = document.getElementById('mp-end-choice') as HTMLElement;
+const mpEndWait = document.getElementById('mp-end-wait') as HTMLElement;
+const mpPlayAgain = document.getElementById('mp-play-again') as HTMLButtonElement;
 const playChoice = document.getElementById('play-choice') as HTMLElement;
 /** The start and end screens' buttons, each starting a round with or without the creature. */
 const playButtons: [id: string, label: string, again: boolean, withCreature: boolean][] = [
@@ -125,6 +130,10 @@ function endRound(text: string, detail?: string, multiplayer = false) {
   endDetail.textContent = detail ?? '';
   endDetail.hidden = detail === undefined;
   endPlayChoice.hidden = multiplayer;
+  // In multiplayer only the host starts the next round; guests wait for it.
+  const host = lobby.session?.isHost === true;
+  mpEndChoice.hidden = !multiplayer || !host;
+  mpEndWait.hidden = !multiplayer || host;
   endScreen.hidden = false;
   document.exitPointerLock();
   leaveTouchPlay();
@@ -236,16 +245,10 @@ const lobby = new Lobby({
     type: 'welcome',
     map: seededMap!,
     seconds: round.seconds,
-    stand: standBeside(level, { ...player.position, yaw: player.yawRadians }),
+    stand: standBeside(level, { ...player.position, yaw: player.yawRadians }, othersStanding()),
     round: shared.snapshot(),
   }),
-  // A guest may have waited a while for the host, so the browser no longer counts their click as
-  // a reason to capture the mouse: they click once more to enter.
-  guestAccepted: ({ map, seconds, stand, round: snapshot }) => {
-    newMultiplayerRound(map, seconds, snapshot);
-    player.reset(stand);
-    refresh();
-  },
+  guestAccepted: (welcome) => enterRound(welcome),
   leftGame: () => {
     outScreen.show(false);
     endScreen.hidden = true;
@@ -277,8 +280,66 @@ const lobby = new Lobby({
   },
   fromHost: (message) => {
     if (message.type === 'bumped') bumps.walkedIntoBy();
+    // The host started the next round.
+    else if (message.type === 'welcome') enterRound(message);
     else shared.fromHost(message);
   },
+});
+/** Where the other players inside the round stand now, as last heard from. */
+function othersStanding(): { x: number; z: number }[] {
+  const standing: { x: number; z: number }[] = [];
+  for (const [id, poses] of otherPoses.all) {
+    const latest = poses.at(-1);
+    if (latest && !shared.state.escaped.has(id)) standing.push(latest.pose);
+  }
+  return standing;
+}
+/**
+ * Guest: enter the round the host sent, on joining or when the host starts the next one. A guest
+ * may have waited a while, so the browser no longer counts their click as a reason to capture the
+ * mouse: they click once more to enter. Let in after a round ended, they wait for the next one.
+ */
+function enterRound(welcome: Extract<RoundMessage, { type: 'welcome' }>) {
+  roundOver = false;
+  endScreen.hidden = true;
+  newMultiplayerRound(welcome.map, welcome.seconds, welcome.round);
+  otherPoses.clear();
+  poseSender.resend();
+  player.reset(welcome.stand);
+  if (welcome.round.ending) {
+    round.end();
+    endRound(MULTIPLAYER_CONFIG.text.ending.joinedAfter, undefined, true);
+  }
+  refresh();
+}
+/**
+ * Host: start the next round for everyone still in the game, on a fresh map. Each guest is sent
+ * it, with a spot of their own beside the host.
+ */
+function playAgainTogether() {
+  const session = lobby.session;
+  if (!session?.isHost || !session.inGame) return;
+  roundOver = false;
+  endScreen.hidden = true;
+  newMultiplayerRound();
+  otherPoses.clear();
+  poseSender.resend();
+  const host = { ...player.position, yaw: player.yawRadians };
+  const taken: { x: number; z: number }[] = [host];
+  for (const id of session.players.keys()) {
+    if (id === session.you) continue;
+    const stand = standBeside(level, host, taken);
+    taken.push(stand);
+    const map = seededMap!;
+    session.fromHost({ type: 'welcome', map, seconds: 0, stand, round: shared.snapshot() }, id);
+  }
+  enterGame();
+}
+mpPlayAgain.textContent = MULTIPLAYER_CONFIG.text.ending.playAgain;
+mpEndWait.textContent = MULTIPLAYER_CONFIG.text.ending.waitForHost;
+mpPlayAgain.addEventListener('click', (e) => {
+  e.stopPropagation();
+  playAgainTogether();
 });
 // Walking into another player's figure stops this player (its hitbox), and both grunt.
 player.onCollide((mesh) => {

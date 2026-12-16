@@ -205,9 +205,16 @@ disconnects counts neither as escaped nor as abandoned.
 ### Requirement: Playing again together
 
 After a round ends, the host SHALL be able to start a new round for everyone still in the game,
-under the same invite code.
+under the same invite code. A player the host accepts after a round has ended SHALL wait, and
+enter the next round with everyone else.
 
 #### Scenario: Host plays again
 
 - **WHEN** the host chooses to play again on the end screen
 - **THEN** every player still in the game enters a new round on a new map
+
+#### Scenario: Joining after a round has ended
+
+- **WHEN** the host accepts a player while the round's end screen is showing
+- **THEN** that player is told they joined after the round ended and waits for the host
+- **AND** they enter the next round with everyone else when the host plays again
