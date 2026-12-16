@@ -42,6 +42,8 @@ import type { RoundRules } from './roundRules';
 import type { RoundSnapshot } from './multiplayer/roundState';
 import type { PlayerId } from '../shared/protocol';
 import { hasLineOfSight } from './level/sight';
+import { OutScreen } from './multiplayer/outScreen';
+import type { PlayerInfo } from '../shared/protocol';
 
 const canvas = document.getElementById('renderCanvas') as HTMLCanvasElement;
 const overlay = document.getElementById('overlay') as HTMLElement;
@@ -142,11 +144,20 @@ const round = new EscapeRound(
     }, escapeTune.lengthSeconds * 1000);
   },
   (seconds) => {
+    setWhite(0, ESCAPE_CONFIG.white.fadeOutSeconds);
+    // Out of a multiplayer round: wait for the others, on a screen saying who is out. The player
+    // stays where they went in, so a player let in now appears there.
+    if (lobby.inGame) {
+      outScreen.show(true);
+      updateOutScreen();
+      document.exitPointerLock();
+      leaveTouchPlay();
+      return;
+    }
     // Gone through the light: back to where they started, behind the win screen, as the
     // white fades away.
     player.reset(spawnOf(level));
     endRound(GAME_CONFIG.text.escaped.replace('{time}', formatTime(seconds)));
-    setWhite(0, ESCAPE_CONFIG.white.fadeOutSeconds);
   },
   () => endRound(GAME_CONFIG.text.caught),
 );
@@ -174,6 +185,7 @@ function newRound(seeded?: SeededMap, creatureAllowed = true, rules?: RoundRules
   player.reset(spawnOf(level));
   setWhite(0);
   round.start(level, built, random, creatureAllowed, rules);
+  outScreen.show(false);
   started = false;
   refresh();
 }
@@ -182,10 +194,15 @@ const otherPoses = new OtherPoses();
 const poseSender = new PoseSender();
 const otherPlayers = new OtherPlayers(scene, otherPoses);
 const bumps = new Bumps(() => gruntSound.play());
+const outScreen = new OutScreen();
+function updateOutScreen() {
+  const session = lobby.session;
+  if (session && outScreen.shown) outScreen.update(session.players, shared.state, session.you);
+}
 /** A multiplayer round's key, exit and endings, decided by the host. */
 const shared = new SharedRound(round, {
   notice: (text) => hud.showMessage(text, MULTIPLAYER_CONFIG.noticeSeconds),
-  changed: () => {},
+  changed: () => updateOutScreen(),
   over: () => {},
 });
 const lobby = new Lobby({
@@ -208,6 +225,7 @@ const lobby = new Lobby({
     refresh();
   },
   leftGame: () => {
+    outScreen.show(false);
     otherPoses.clear();
     otherPlayers.clear();
     bumps.clear();
@@ -253,7 +271,7 @@ newRound();
 /** Show the start screen and play the hum to match whether the player is in the game. */
 function refresh() {
   const active = player.isActive;
-  overlay.hidden = active || roundOver || escaping;
+  overlay.hidden = active || roundOver || escaping || outScreen.shown;
   playChoice.hidden = started;
   // The pause screen of a multiplayer game shows the host the invite code.
   lobby.showInvite(started && !overlay.hidden);
@@ -390,7 +408,11 @@ engine.runRenderLoop(() => {
   const session = lobby.session;
   if (session?.inGame) {
     const view = player.position;
-    otherPlayers.update(performance.now() / 1000, session.players, built?.lighting, view.x, view.z);
+    // Players who are out of the round are no longer seen.
+    const inside = new Map<PlayerId, PlayerInfo>();
+    for (const [id, info] of session.players)
+      if (!shared.state.escaped.has(id)) inside.set(id, info);
+    otherPlayers.update(performance.now() / 1000, inside, built?.lighting, view.x, view.z);
   }
   minimap.setOthers(otherPlayers.drawn);
   round.update(dt);
@@ -398,7 +420,7 @@ engine.runRenderLoop(() => {
   if (session?.isHost && session.inGame && !roundOver) {
     shared.update(insidePositions(), (a, b) => hasLineOfSight(level, a, b));
   }
-  if (session?.inGame && started && !roundOver) {
+  if (session?.inGame && started && !roundOver && !escaping && !shared.isOut) {
     const pose = { ...player.position, yaw: player.yawRadians };
     poseSender.update(dt, pose, (p) => session.sendPose(p));
   }

@@ -239,7 +239,7 @@ export const MULTIPLAYER_CONFIG = {
         withKey: '{name}: inside, has a key',
         withoutKey: '{name}: inside, no key',
       },
-      /** After this player's own name. */
+      /** After this player's own name, as in "Sam (you): out". */
       you: ' (you)',
     },
     /** The end of a multiplayer round. {time} becomes the round's time, as minutes:seconds. */

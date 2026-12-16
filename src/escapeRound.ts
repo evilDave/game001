@@ -235,11 +235,11 @@ export class EscapeRound implements RoundActions {
     }
   }
 
-  /** Stop the round where it is: the clock, the creature and the key's sounds stop. */
+  /**
+   * Stop the round where it is for this player: the creature and the key's sounds stop. Alone,
+   * the clock stops with it; in multiplayer it runs on until the round ends for everyone.
+   */
   end() {
-    // The clock stops.
-    this.elapsedSeconds = this.seconds;
-    this.clockStartedAt = undefined;
     this.finished = true;
     this.keyGlitch.stop();
     this.keySounds.update(NOTHING_TO_HEAR);

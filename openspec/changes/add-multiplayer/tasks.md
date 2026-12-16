@@ -110,7 +110,7 @@ last.
       near-simultaneous clicks give one key
 - [x] 6.4 Implement copying a key by touch with its sound, icon and notice; verify it passes when
       bumping and not across a room or through a wall
-- [ ] 6.5 Implement leaving through the crack: holders are pulled in and wait on the who-is-out
+- [x] 6.5 Implement leaving through the crack: holders are pulled in and wait on the who-is-out
       screen, non-holders get the "you need a key" notice; a player joining after the host has
       escaped appears beside where the host last stood; verify all three
 - [ ] 6.6 Implement the endings: everyone escaped with the time, and the abandonment ending with
