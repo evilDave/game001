@@ -2,6 +2,7 @@ import {
   ADMIN_ROUTES,
   type AdminAddress,
   type AdminBlocked,
+  type AdminDayCounts,
   type AdminGame,
   type AdminGames,
   type AdminHistory,
@@ -38,6 +39,7 @@ const gamesList = element('games');
 const blockedList = element('blocked');
 const newGamesSection = element('new-games');
 const historyView = new HistoryView(element('history'));
+const daysList = element('days');
 
 document.title = texts.title;
 element('title').textContent = texts.title;
@@ -47,6 +49,7 @@ signOutButton.textContent = texts.signOut;
 element('games-heading').textContent = texts.runningGames;
 element('blocked-heading').textContent = texts.blockedAddresses;
 element('history-heading').textContent = texts.history.heading;
+element('days-heading').textContent = texts.days.heading;
 
 let password = sessionStorage.getItem(ADMIN_CONFIG.passwordStorageKey) ?? '';
 let refreshTimer: number | undefined;
@@ -119,6 +122,22 @@ async function refreshHistory(): Promise<void> {
   if (!answer.ok || !password) return;
   historyFetchedAt = Date.now();
   historyView.show(answer.value.games);
+  showDays(answer.value.days);
+}
+
+function showDays(days: AdminDayCounts[]): void {
+  const note = paragraph(texts.days.note, 'hint');
+  if (days.length === 0) {
+    daysList.replaceChildren(note, paragraph(texts.days.empty, 'empty'));
+    return;
+  }
+  const rows = days.map((d) => [
+    d.day,
+    String(d.gamesStarted),
+    String(d.roundsPlayed),
+    String(d.playersJoined),
+  ]);
+  daysList.replaceChildren(note, table(texts.days.columns, rows));
 }
 
 function scheduleRefresh(): void {
@@ -137,6 +156,7 @@ function signOut(message: string): void {
   shownBlocked = [];
   historyFetchedAt = 0;
   historyView.clear();
+  daysList.replaceChildren();
   armed = undefined;
   notice = '';
   gamesList.replaceChildren();

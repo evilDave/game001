@@ -144,8 +144,20 @@ export interface AdminHistoryGame {
   rounds: AdminHistoryRound[];
 }
 
+/** One day's long-term counts: no names, addresses or identifiers. */
+export interface AdminDayCounts {
+  /** The day, as YYYY-MM-DD, in the server's counting time zone. */
+  day: string;
+  gamesStarted: number;
+  roundsPlayed: number;
+  /** Guests let in to games. */
+  playersJoined: number;
+}
+
 /** The answer to ADMIN_ROUTES.history. */
 export interface AdminHistory {
   /** Newest first. */
   games: AdminHistoryGame[];
+  /** Every day with anything counted, newest first; kept without limit of time. */
+  days: AdminDayCounts[];
 }

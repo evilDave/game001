@@ -1,4 +1,9 @@
-import type { AdminHistoryEvent, AdminHistoryGame, AdminHistoryRound } from '../shared/admin';
+import type {
+  AdminDayCounts,
+  AdminHistoryEvent,
+  AdminHistoryGame,
+  AdminHistoryRound,
+} from '../shared/admin';
 import { SHARED_RULES, type RoundResult } from '../shared/protocol';
 import { SERVER_CONFIG } from './config';
 
@@ -36,6 +41,12 @@ export class History {
         at INTEGER NOT NULL
       );
       CREATE INDEX IF NOT EXISTS history_events_by_game ON history_events (game_id);
+      CREATE TABLE IF NOT EXISTS daily_counts (
+        day TEXT PRIMARY KEY,
+        games_started INTEGER NOT NULL DEFAULT 0,
+        rounds_played INTEGER NOT NULL DEFAULT 0,
+        players_joined INTEGER NOT NULL DEFAULT 0
+      );
       CREATE TABLE IF NOT EXISTS history_rounds (
         game_id INTEGER NOT NULL,
         number INTEGER NOT NULL,
@@ -64,6 +75,7 @@ export class History {
       host.address,
       browser,
     );
+    this.count('games_started');
   }
 
   /** Something happened to a player in running game `code`. */
@@ -75,6 +87,7 @@ export class History {
   ): void {
     const id = this.runningId(code);
     if (id === undefined) return;
+    if (kind === 'accepted') this.count('players_joined');
     this.sql.exec(
       'INSERT INTO history_events (game_id, kind, name, address, reason, at) VALUES (?, ?, ?, ?, ?, ?)',
       id,
@@ -111,6 +124,7 @@ export class History {
       number + 1,
       now,
     );
+    this.count('rounds_played');
   }
 
   /** The host of running game `code` reported how its round ended. */
@@ -213,6 +227,44 @@ export class History {
       }));
   }
 
+  /** The long-term counts, newest day first. */
+  days(): AdminDayCounts[] {
+    return this.sql
+      .exec<{
+        day: string;
+        games_started: number;
+        rounds_played: number;
+        players_joined: number;
+      }>('SELECT * FROM daily_counts ORDER BY day DESC')
+      .toArray()
+      .map((row) => ({
+        day: row.day,
+        gamesStarted: row.games_started,
+        roundsPlayed: row.rounds_played,
+        playersJoined: row.players_joined,
+      }));
+  }
+
+  /**
+   * Erase games that ended before `cutoff` (milliseconds since 1970), with their events and
+   * rounds. The long-term counts were added to as things happened, so they keep them.
+   */
+  eraseEndedBefore(cutoff: number): void {
+    const old = 'SELECT id FROM history_games WHERE ended_at IS NOT NULL AND ended_at < ?';
+    this.sql.exec(`DELETE FROM history_events WHERE game_id IN (${old})`, cutoff);
+    this.sql.exec(`DELETE FROM history_rounds WHERE game_id IN (${old})`, cutoff);
+    this.sql.exec('DELETE FROM history_games WHERE ended_at IS NOT NULL AND ended_at < ?', cutoff);
+  }
+
+  /** Add one to today's count in `column`. */
+  private count(column: 'games_started' | 'rounds_played' | 'players_joined'): void {
+    this.sql.exec(
+      `INSERT INTO daily_counts (day, ${column}) VALUES (?, 1)
+       ON CONFLICT (day) DO UPDATE SET ${column} = ${column} + 1`,
+      today(),
+    );
+  }
+
   private runningId(code: string): number | undefined {
     return this.sql
       .exec<{
@@ -233,6 +285,17 @@ export class History {
       id,
     );
   }
+}
+
+/** Today's date as YYYY-MM-DD, in the counting time zone (SERVER_CONFIG.history). */
+function today(): string {
+  // The en-CA form of a date is YYYY-MM-DD.
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: SERVER_CONFIG.history.countsTimeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
 }
 
 function listIn<T>(map: Map<number, T[]>, key: number): T[] {

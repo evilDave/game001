@@ -68,6 +68,13 @@ export const ADMIN_CONFIG = {
     unblocked: 'Unblocked',
     /** When the game or player had already gone by the time the action arrived. */
     alreadyGone: 'Already gone.',
+    days: {
+      heading: 'Games per day',
+      /** Under the heading. */
+      note: 'Kept for good, with no names or addresses.',
+      empty: 'Nothing counted yet.',
+      columns: ['Day', 'Games started', 'Rounds played', 'Players joined'],
+    },
     history: {
       heading: 'History by host',
       empty: 'No games in the history.',

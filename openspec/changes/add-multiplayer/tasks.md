@@ -140,7 +140,7 @@ last.
 - [x] 7.7 Show the history on the admin page grouped by host, with the counts, sorting, and a
       host's games, comings and goings and results on opening a row; verify with two hosts and
       several games
-- [ ] 7.8 Keep the per-day counts with no personal details, and add the daily clean-up that
+- [x] 7.8 Keep the per-day counts with no personal details, and add the daily clean-up that
       erases history older than seven days but keeps the block list and the counts; verify by
       setting the retention to a few seconds locally
 - [ ] 7.9 Describe the admin page and its controls in README.md, and record the admin and privacy

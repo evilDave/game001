@@ -223,7 +223,11 @@ used last, and any others they have used.
 - **Seven days:** a daily clean-up erases games that ended more than seven days ago
   (configurable), with their events and rounds. Before erasing, nothing more is needed for the
   long-term counts: those are kept as one row per day (games, rounds, players joined), added to
-  as things happen, and hold no names, addresses or identifiers.
+  as things happen, and hold no names, addresses or identifiers. Days are counted in UTC (configurable), the day
+  of the host's free limit; "players joined" counts guests let in. The clean-up is an alarm on the
+  registry object; it also closes off games that ended without saying so, and forgets wrong tries
+  and lockouts that have run out, as they hold addresses. If the interval is shortened, a
+  clean-up already set further off is brought forward when the registry next starts.
 
 ### 11. The admin page
 

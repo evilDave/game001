@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import type { AdminBlocked, AdminGame, AdminHistoryGame } from '../shared/admin';
+import type { AdminBlocked, AdminDayCounts, AdminGame, AdminHistoryGame } from '../shared/admin';
 import type { PlayerId, Refusal, RoundResult } from '../shared/protocol';
 import { newCode } from './codes';
 import { SERVER_CONFIG } from './config';
@@ -11,6 +11,13 @@ type LimitKind = keyof typeof SERVER_CONFIG.limits;
 
 /** The answer to a request to start or join: allowed, or refused with the reason. */
 export type Admission = { ok: true; code: string } | { ok: false; refused: Refusal };
+
+const MS_PER_HOUR = 60 * 60 * 1000;
+const MS_PER_DAY = 24 * MS_PER_HOUR;
+
+function cleanupIntervalMs(): number {
+  return SERVER_CONFIG.history.cleanupIntervalHours * MS_PER_HOUR;
+}
 
 /** The settings table's key for the admin's "new games" switch, and its two values. */
 const NEW_GAMES_KEY = 'newGames';
@@ -59,6 +66,33 @@ export class Registry extends DurableObject<Env> {
       );
     `);
     this.history = new History(this.sql);
+    // The first time, set off the daily clean-up; after that, each run sets the next. One set
+    // further off than the interval now allows (the interval was shortened) is brought forward.
+    void ctx.blockConcurrencyWhile(async () => {
+      const next = await ctx.storage.getAlarm();
+      if (next === null || next > Date.now() + cleanupIntervalMs()) await this.scheduleCleanup();
+    });
+  }
+
+  /**
+   * The daily clean-up: close off games that ended without saying so, erase games that ended
+   * longer ago than the history is kept, and forget wrong tries and lockouts that have run out
+   * (they hold addresses). The block list and the long-term counts are kept.
+   */
+  async alarm(): Promise<void> {
+    await this.forgetDeadGames();
+    const now = Date.now();
+    this.history.eraseEndedBefore(now - SERVER_CONFIG.history.retentionDays * MS_PER_DAY);
+    const longestWindow = Math.max(
+      ...Object.values(SERVER_CONFIG.limits).map((limit) => limit.windowSeconds),
+    );
+    this.sql.exec('DELETE FROM attempts WHERE at < ?', now - longestWindow * 1000);
+    this.sql.exec('DELETE FROM lockouts WHERE until < ?', now);
+    await this.scheduleCleanup();
+  }
+
+  private async scheduleCleanup(): Promise<void> {
+    await this.ctx.storage.setAlarm(Date.now() + cleanupIntervalMs());
   }
 
   /**
@@ -127,6 +161,11 @@ export class Registry extends DurableObject<Env> {
   /** The history of games, for the admin page. */
   historyGames(): AdminHistoryGame[] {
     return this.history.games();
+  }
+
+  /** The long-term counts per day, for the admin page. */
+  historyDays(): AdminDayCounts[] {
+    return this.history.days();
   }
 
   /**

@@ -23,5 +23,10 @@ export const SERVER_CONFIG = {
     retentionDays: 7,
     /** How often the clean-up runs, hours. */
     cleanupIntervalHours: 24,
+    /**
+     * The time zone whose days the long-term counts are kept in (an IANA name). UTC matches the
+     * day of the host's free daily limit.
+     */
+    countsTimeZone: 'UTC',
   },
 };
