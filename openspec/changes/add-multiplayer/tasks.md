@@ -128,7 +128,7 @@ last.
 - [x] 7.2 Build the admin page: password prompt, the list of running games with players, names,
       addresses, roles and waiting players, refreshed every few seconds; verify against two
       local games
-- [ ] 7.3 Implement stopping a game and removing a player; verify the players see the right
+- [x] 7.3 Implement stopping a game and removing a player; verify the players see the right
       screens and the list updates
 - [ ] 7.4 Implement blocking and unblocking an address, refusing blocked addresses at connection
       and removing connected players; verify a blocked window cannot start or join

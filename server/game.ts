@@ -108,7 +108,7 @@ export class Game extends DurableObject<Env> {
     for (const { member } of this.members()) {
       const { name, address, role, connectedAt } = member;
       if (role === 'host' || role === 'guest') {
-        players.push({ name, address, role, joinedAt: connectedAt });
+        players.push({ id: member.id, name, address, role, joinedAt: connectedAt });
       } else if (role === 'waiting') {
         waiting.push({ name, address, askedAt: connectedAt });
       }
@@ -119,6 +119,33 @@ export class Game extends DurableObject<Env> {
     );
     waiting.sort((a, b) => a.askedAt - b.askedAt);
     return { players, waiting };
+  }
+
+  /** The admin stops the game: everyone in it is told. Returns false if it was not running. */
+  async adminStop(): Promise<boolean> {
+    const host = this.host();
+    if (!host) return false;
+    await this.end(host.member.code, 'stopped');
+    return true;
+  }
+
+  /**
+   * The admin removes player `id`: they are told, and the others see them leave. Removing the
+   * host ends the game, for the others as if the host had left. Returns false if no such player
+   * is in the game.
+   */
+  async adminRemove(id: PlayerId): Promise<boolean> {
+    const removed = this.players().find((p) => p.member.id === id);
+    if (!removed) return false;
+    removed.socket.serializeAttachment({ ...removed.member, role: 'gone' });
+    endConnection(removed.socket, { type: 'removed' });
+    if (removed.member.role === 'host') {
+      await this.end(removed.member.code, 'host-left');
+    } else {
+      for (const p of this.players())
+        send(p.socket, { type: 'player-left', id, reason: 'removed' });
+    }
+    return true;
   }
 
   /** Why a player with `name` cannot ask to join right now, if they cannot. */

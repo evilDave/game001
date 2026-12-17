@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { AdminGame } from '../shared/admin';
-import type { Refusal } from '../shared/protocol';
+import type { PlayerId, Refusal } from '../shared/protocol';
 import { newCode } from './codes';
 import { SERVER_CONFIG } from './config';
 import type { Env } from './env';
@@ -111,6 +111,18 @@ export class Registry extends DurableObject<Env> {
       }),
     );
     return games.filter((game) => game !== undefined);
+  }
+
+  /** The admin stops game `code`. Returns false if no such game is running. */
+  async stopGame(code: string): Promise<boolean> {
+    if (!this.isRunning(code)) return false;
+    return this.env.GAMES.getByName(code).adminStop();
+  }
+
+  /** The admin removes player `id` from game `code`. Returns false if there is no such player. */
+  async removePlayer(code: string, id: PlayerId): Promise<boolean> {
+    if (!this.isRunning(code)) return false;
+    return this.env.GAMES.getByName(code).adminRemove(id);
   }
 
   private isRunning(code: string): boolean {

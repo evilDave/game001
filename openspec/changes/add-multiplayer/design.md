@@ -226,6 +226,11 @@ empty refusal that reveals nothing. Wrong passwords count per address; past the 
 lockout ends. The right password clears the address's count, so the owner's occasional typo does
 not add up to a lockout.
 
+Stopping a game and removing a player each take a second click on the same button within a few
+seconds (configurable), rather than a browser dialog. A removed guest is told they were removed
+and the others see them leave. A removed host is told they were removed; the guests see the same
+"host left" screen as when a host disconnects, since from their side the host has gone.
+
 ### 12. Local development and deployment
 
 - **Local:** the host's tool runs the server on the developer's machine; the Vite dev server

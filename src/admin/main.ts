@@ -1,4 +1,11 @@
-import { ADMIN_ROUTES, type AdminGame, type AdminGames } from '../../shared/admin';
+import {
+  ADMIN_ROUTES,
+  type AdminGame,
+  type AdminGames,
+  type AdminPlayer,
+  type AdminRemove,
+  type AdminStop,
+} from '../../shared/admin';
 import { ADMIN_CONFIG } from '../config/admin';
 import { adminRequest, type AdminAnswer } from './api';
 
@@ -32,6 +39,13 @@ element('games-heading').textContent = texts.runningGames;
 
 let password = sessionStorage.getItem(ADMIN_CONFIG.passwordStorageKey) ?? '';
 let refreshTimer: number | undefined;
+/** The games last fetched, to draw again when a button changes. */
+let shownGames: AdminGame[] = [];
+/** The Stop or Remove button clicked once and waiting for its second click, by its key. */
+let armed: string | undefined;
+let disarmTimer: number | undefined;
+/** What the last action did, shown before the time of the last refresh until the next action. */
+let notice = '';
 
 signInForm.addEventListener('submit', (event) => {
   event.preventDefault();
@@ -70,8 +84,10 @@ async function refresh(signingIn: boolean): Promise<void> {
   signInForm.hidden = true;
   signOutButton.hidden = false;
   dashboard.hidden = false;
-  showGames(answer.value.games);
-  status.textContent = `${texts.updatedAt} ${new Date().toLocaleTimeString()}`;
+  shownGames = answer.value.games;
+  showGames();
+  const updated = `${texts.updatedAt} ${new Date().toLocaleTimeString()}`;
+  status.textContent = notice ? `${notice} ${updated}` : updated;
   scheduleRefresh();
 }
 
@@ -87,6 +103,9 @@ function signOut(message: string): void {
   clearTimeout(refreshTimer);
   password = '';
   sessionStorage.removeItem(ADMIN_CONFIG.passwordStorageKey);
+  shownGames = [];
+  armed = undefined;
+  notice = '';
   gamesList.replaceChildren();
   dashboard.hidden = true;
   signOutButton.hidden = true;
@@ -95,7 +114,8 @@ function signOut(message: string): void {
   passwordInput.focus();
 }
 
-function showGames(games: AdminGame[]): void {
+function showGames(): void {
+  const games = shownGames;
   element('games-heading').textContent = `${texts.runningGames} (${games.length})`;
   if (games.length === 0) {
     gamesList.replaceChildren(paragraph(texts.noGames, 'empty'));
@@ -107,13 +127,22 @@ function showGames(games: AdminGame[]): void {
 function gameCard(game: AdminGame): HTMLElement {
   const card = document.createElement('article');
   card.className = 'game';
+  const header = document.createElement('div');
+  header.className = 'game-header';
   const heading = document.createElement('h3');
   heading.textContent = game.code;
-  card.append(heading, paragraph(`${texts.started} ${when(game.startedAt)}`, 'meta'));
+  header.append(heading, stopButton(game));
+  card.append(header, paragraph(`${texts.started} ${when(game.startedAt)}`, 'meta'));
   card.append(
     table(
       texts.playerColumns,
-      game.players.map((p) => [p.name, address(p.address), texts.roles[p.role], when(p.joinedAt)]),
+      game.players.map((p) => [
+        p.name,
+        address(p.address),
+        texts.roles[p.role],
+        when(p.joinedAt),
+        removeButton(game, p),
+      ]),
     ),
   );
   if (game.waiting.length > 0) {
@@ -128,6 +157,61 @@ function gameCard(game: AdminGame): HTMLElement {
     );
   }
   return card;
+}
+
+function stopButton(game: AdminGame): HTMLButtonElement {
+  return actionButton(`stop ${game.code}`, texts.stopGame, async () => {
+    const body: AdminStop = { code: game.code };
+    return act(ADMIN_ROUTES.stop, body, `${texts.stopped} ${game.code}.`);
+  });
+}
+
+function removeButton(game: AdminGame, player: AdminPlayer): HTMLButtonElement {
+  return actionButton(`remove ${game.code} ${player.id}`, texts.removePlayer, async () => {
+    const body: AdminRemove = { code: game.code, id: player.id };
+    return act(ADMIN_ROUTES.remove, body, `${texts.removed} ${player.name}.`);
+  });
+}
+
+/**
+ * A button that does `action` on its second click within ADMIN_CONFIG.confirmSeconds. `key`
+ * names what it acts on, so it stays waiting for its second click when the list is drawn again.
+ */
+function actionButton(key: string, label: string, action: () => Promise<void>): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = armed === key ? 'action armed' : 'action';
+  button.textContent = armed === key ? texts.confirm : label;
+  button.addEventListener('click', () => {
+    clearTimeout(disarmTimer);
+    if (armed === key) {
+      armed = undefined;
+      button.disabled = true;
+      void action();
+      return;
+    }
+    armed = key;
+    disarmTimer = window.setTimeout(() => {
+      armed = undefined;
+      showGames();
+    }, ADMIN_CONFIG.confirmSeconds * 1000);
+    showGames();
+  });
+  return button;
+}
+
+/** Send an admin action, then show what it did and fetch the list again. */
+async function act(route: string, body: AdminStop | AdminRemove, done: string): Promise<void> {
+  const answer = await adminRequest<void>(route, password, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (answer.ok) notice = done;
+  else if (answer.why === 'not-found') notice = texts.alreadyGone;
+  else if (answer.why === 'unreachable') notice = texts.unreachable;
+  // A refused password is dealt with by the refresh.
+  await refresh(false);
 }
 
 /** A table cell's content: plain text, or an element. */

@@ -1,3 +1,5 @@
+import type { PlayerId } from './protocol';
+
 /**
  * The admin page's requests to the game server, and what they answer: shared by the server and
  * the admin page (admin.html, src/admin/). No browser or Cloudflare APIs.
@@ -10,6 +12,10 @@ export const ADMIN_API_PATH = '/api/admin';
 export const ADMIN_ROUTES = {
   /** GET: the running games (AdminGames). */
   games: 'games',
+  /** POST an AdminStop: stop a running game. */
+  stop: 'stop',
+  /** POST an AdminRemove: remove a player from a running game. */
+  remove: 'remove',
 } as const;
 
 /** The value of the Authorization header that carries the admin password. */
@@ -25,6 +31,8 @@ export function passwordFrom(authorization: string | null): string | undefined {
 
 /** A player in a running game, as the admin sees them. */
 export interface AdminPlayer {
+  /** Their number within the game (the host's is HOST_ID). */
+  id: PlayerId;
   name: string;
   address: string;
   role: 'host' | 'guest';
@@ -52,4 +60,15 @@ export interface AdminGame {
 /** The answer to ADMIN_ROUTES.games. */
 export interface AdminGames {
   games: AdminGame[];
+}
+
+/** The body of ADMIN_ROUTES.stop. */
+export interface AdminStop {
+  code: string;
+}
+
+/** The body of ADMIN_ROUTES.remove. Removing the host ends the game. */
+export interface AdminRemove {
+  code: string;
+  id: PlayerId;
 }

@@ -78,6 +78,18 @@ button:hover {
   margin-bottom: 1rem;
 }
 
+.game-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.action.armed {
+  background: #6b2a1d;
+  border-color: #c0573f;
+}
+
 .game .meta {
   opacity: 0.75;
   margin: 0 0 0.5rem;

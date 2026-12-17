@@ -1,13 +1,17 @@
 import { ADMIN_API_PATH, adminAuthorization } from '../../shared/admin';
 
-/** HTTP statuses the server answers an admin request with when it refuses it (server/admin.ts). */
-const REFUSED = { wrongPassword: 401, tooManyTries: 429 } as const;
+/**
+ * HTTP statuses the server answers an admin request with when it refuses it, or when what it acts
+ * on has gone (server/admin.ts).
+ */
+const REFUSED = { wrongPassword: 401, tooManyTries: 429, notFound: 404 } as const;
 /** HTTP status of a request that was carried out and has nothing to say. */
 const NO_CONTENT = 204;
 
 /** The outcome of an admin request. */
 export type AdminAnswer<T> =
-  { ok: true; value: T } | { ok: false; why: 'wrong-password' | 'too-many-tries' | 'unreachable' };
+  | { ok: true; value: T }
+  | { ok: false; why: 'wrong-password' | 'too-many-tries' | 'not-found' | 'unreachable' };
 
 /** Make an admin request (a route from ADMIN_ROUTES) with the password. */
 export async function adminRequest<T>(
@@ -29,6 +33,7 @@ export async function adminRequest<T>(
   }
   if (response.status === REFUSED.wrongPassword) return { ok: false, why: 'wrong-password' };
   if (response.status === REFUSED.tooManyTries) return { ok: false, why: 'too-many-tries' };
+  if (response.status === REFUSED.notFound) return { ok: false, why: 'not-found' };
   if (!response.ok) return { ok: false, why: 'unreachable' };
   if (response.status === NO_CONTENT) return { ok: true, value: undefined as T };
   try {
