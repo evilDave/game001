@@ -137,6 +137,31 @@ export class Game extends DurableObject<Env> {
   async adminRemove(id: PlayerId): Promise<boolean> {
     const removed = this.players().find((p) => p.member.id === id);
     if (!removed) return false;
+    await this.remove(removed);
+    return true;
+  }
+
+  /**
+   * The admin has blocked `address`: remove every player connected from it (guests first, so
+   * they are told they were removed rather than that the host left), and refuse anyone from it
+   * still waiting for the host's answer.
+   */
+  async adminBlocked(address: string): Promise<void> {
+    for (const waiting of this.members()) {
+      if (waiting.member.role !== 'waiting' || waiting.member.address !== address) continue;
+      waiting.socket.serializeAttachment({ ...waiting.member, role: 'gone' });
+      endConnection(waiting.socket, { type: 'refused', reason: 'blocked' });
+      const host = this.host();
+      if (host) send(host.socket, { type: 'join-withdrawn', id: waiting.member.id });
+    }
+    const fromAddress = this.players().filter((p) => p.member.address === address);
+    fromAddress.sort((a, b) => Number(a.member.role === 'host') - Number(b.member.role === 'host'));
+    for (const player of fromAddress) await this.remove(player);
+  }
+
+  /** Remove a player on the admin's word; see adminRemove. */
+  private async remove(removed: { socket: WebSocket; member: Member }): Promise<void> {
+    const { id } = removed.member;
     removed.socket.serializeAttachment({ ...removed.member, role: 'gone' });
     endConnection(removed.socket, { type: 'removed' });
     if (removed.member.role === 'host') {
@@ -145,7 +170,6 @@ export class Game extends DurableObject<Env> {
       for (const p of this.players())
         send(p.socket, { type: 'player-left', id, reason: 'removed' });
     }
-    return true;
   }
 
   /** Why a player with `name` cannot ask to join right now, if they cannot. */

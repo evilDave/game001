@@ -2,6 +2,7 @@ import {
   ADMIN_API_PATH,
   ADMIN_ROUTES,
   passwordFrom,
+  type AdminAddress,
   type AdminGames,
   type AdminRemove,
   type AdminStop,
@@ -50,7 +51,10 @@ export async function handleAdmin(request: Request, url: URL, env: Env): Promise
   switch (route) {
     case ADMIN_ROUTES.games: {
       if (request.method !== 'GET') return empty(STATUS.methodNotAllowed);
-      const answer: AdminGames = { games: await registry.runningGames() };
+      const answer: AdminGames = {
+        games: await registry.runningGames(),
+        blocked: await registry.blockedAddresses(),
+      };
       return Response.json(answer, { headers: NO_STORE });
     }
     case ADMIN_ROUTES.stop: {
@@ -65,6 +69,19 @@ export async function handleAdmin(request: Request, url: URL, env: Env): Promise
       if (!isRemove(body)) return empty(STATUS.badRequest);
       const removed = await registry.removePlayer(body.code, body.id);
       return empty(removed ? STATUS.done : STATUS.notFound);
+    }
+    case ADMIN_ROUTES.block: {
+      if (request.method !== 'POST') return empty(STATUS.methodNotAllowed);
+      const body = await readBody(request);
+      if (!isAddress(body)) return empty(STATUS.badRequest);
+      await registry.block(body.address);
+      return empty(STATUS.done);
+    }
+    case ADMIN_ROUTES.unblock: {
+      if (request.method !== 'POST') return empty(STATUS.methodNotAllowed);
+      const body = await readBody(request);
+      if (!isAddress(body)) return empty(STATUS.badRequest);
+      return empty((await registry.unblock(body.address)) ? STATUS.done : STATUS.notFound);
     }
     default:
       return empty(STATUS.notFound);
@@ -99,4 +116,10 @@ function isRemove(
   body: Record<string, unknown> | undefined,
 ): body is AdminRemove & Record<string, unknown> {
   return typeof body?.code === 'string' && Number.isInteger(body.id);
+}
+
+function isAddress(
+  body: Record<string, unknown> | undefined,
+): body is AdminAddress & Record<string, unknown> {
+  return typeof body?.address === 'string' && body.address.trim() !== '';
 }

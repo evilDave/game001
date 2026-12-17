@@ -10,12 +10,16 @@ export const ADMIN_API_PATH = '/api/admin';
 
 /** The admin requests, each at ADMIN_API_PATH followed by a slash and its name. */
 export const ADMIN_ROUTES = {
-  /** GET: the running games (AdminGames). */
+  /** GET: the running games and the block list (AdminGames). */
   games: 'games',
   /** POST an AdminStop: stop a running game. */
   stop: 'stop',
   /** POST an AdminRemove: remove a player from a running game. */
   remove: 'remove',
+  /** POST an AdminAddress: block an address, removing every player connected from it. */
+  block: 'block',
+  /** POST an AdminAddress: unblock an address. */
+  unblock: 'unblock',
 } as const;
 
 /** The value of the Authorization header that carries the admin password. */
@@ -57,9 +61,17 @@ export interface AdminGame {
   waiting: AdminWaiting[];
 }
 
+/** A blocked network address. */
+export interface AdminBlocked {
+  address: string;
+  /** When it was blocked, milliseconds since 1970. */
+  blockedAt: number;
+}
+
 /** The answer to ADMIN_ROUTES.games. */
 export interface AdminGames {
   games: AdminGame[];
+  blocked: AdminBlocked[];
 }
 
 /** The body of ADMIN_ROUTES.stop. */
@@ -71,4 +83,9 @@ export interface AdminStop {
 export interface AdminRemove {
   code: string;
   id: PlayerId;
+}
+
+/** The body of ADMIN_ROUTES.block and ADMIN_ROUTES.unblock. */
+export interface AdminAddress {
+  address: string;
 }

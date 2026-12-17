@@ -1,5 +1,7 @@
 import {
   ADMIN_ROUTES,
+  type AdminAddress,
+  type AdminBlocked,
   type AdminGame,
   type AdminGames,
   type AdminPlayer,
@@ -29,6 +31,7 @@ const signOutButton = element<HTMLButtonElement>('sign-out');
 const status = element('status');
 const dashboard = element('dashboard');
 const gamesList = element('games');
+const blockedList = element('blocked');
 
 document.title = texts.title;
 element('title').textContent = texts.title;
@@ -36,11 +39,13 @@ element('password-label').textContent = texts.passwordLabel;
 element('sign-in-button').textContent = texts.signIn;
 signOutButton.textContent = texts.signOut;
 element('games-heading').textContent = texts.runningGames;
+element('blocked-heading').textContent = texts.blockedAddresses;
 
 let password = sessionStorage.getItem(ADMIN_CONFIG.passwordStorageKey) ?? '';
 let refreshTimer: number | undefined;
 /** The games last fetched, to draw again when a button changes. */
 let shownGames: AdminGame[] = [];
+let shownBlocked: AdminBlocked[] = [];
 /** The Stop or Remove button clicked once and waiting for its second click, by its key. */
 let armed: string | undefined;
 let disarmTimer: number | undefined;
@@ -85,6 +90,7 @@ async function refresh(signingIn: boolean): Promise<void> {
   signOutButton.hidden = false;
   dashboard.hidden = false;
   shownGames = answer.value.games;
+  shownBlocked = answer.value.blocked;
   showGames();
   const updated = `${texts.updatedAt} ${new Date().toLocaleTimeString()}`;
   status.textContent = notice ? `${notice} ${updated}` : updated;
@@ -104,9 +110,11 @@ function signOut(message: string): void {
   password = '';
   sessionStorage.removeItem(ADMIN_CONFIG.passwordStorageKey);
   shownGames = [];
+  shownBlocked = [];
   armed = undefined;
   notice = '';
   gamesList.replaceChildren();
+  blockedList.replaceChildren();
   dashboard.hidden = true;
   signOutButton.hidden = true;
   signInForm.hidden = false;
@@ -114,7 +122,9 @@ function signOut(message: string): void {
   passwordInput.focus();
 }
 
+/** Draw the running games and the block list as last fetched. */
 function showGames(): void {
+  showBlocked();
   const games = shownGames;
   element('games-heading').textContent = `${texts.runningGames} (${games.length})`;
   if (games.length === 0) {
@@ -142,6 +152,7 @@ function gameCard(game: AdminGame): HTMLElement {
         texts.roles[p.role],
         when(p.joinedAt),
         removeButton(game, p),
+        blockButton(p.address),
       ]),
     ),
   );
@@ -152,7 +163,12 @@ function gameCard(game: AdminGame): HTMLElement {
       waitingHeading,
       table(
         texts.waitingColumns,
-        game.waiting.map((w) => [w.name, address(w.address), when(w.askedAt)]),
+        game.waiting.map((w) => [
+          w.name,
+          address(w.address),
+          when(w.askedAt),
+          blockButton(w.address),
+        ]),
       ),
     );
   }
@@ -170,6 +186,34 @@ function removeButton(game: AdminGame, player: AdminPlayer): HTMLButtonElement {
   return actionButton(`remove ${game.code} ${player.id}`, texts.removePlayer, async () => {
     const body: AdminRemove = { code: game.code, id: player.id };
     return act(ADMIN_ROUTES.remove, body, `${texts.removed} ${player.name}.`);
+  });
+}
+
+function showBlocked(): void {
+  if (shownBlocked.length === 0) {
+    blockedList.replaceChildren(paragraph(texts.noBlocked, 'empty'));
+    return;
+  }
+  blockedList.replaceChildren(
+    table(
+      texts.blockedColumns,
+      shownBlocked.map((b) => [address(b.address), when(b.blockedAt), unblockButton(b.address)]),
+    ),
+  );
+}
+
+/** Block `value`; every button for the same address arms together, as they do the same thing. */
+function blockButton(value: string): HTMLButtonElement {
+  return actionButton(`block ${value}`, texts.blockAddress, async () => {
+    const body: AdminAddress = { address: value };
+    return act(ADMIN_ROUTES.block, body, `${texts.blocked} ${value}.`);
+  });
+}
+
+function unblockButton(value: string): HTMLButtonElement {
+  return actionButton(`unblock ${value}`, texts.unblockAddress, async () => {
+    const body: AdminAddress = { address: value };
+    return act(ADMIN_ROUTES.unblock, body, `${texts.unblocked} ${value}.`);
   });
 }
 
@@ -201,7 +245,11 @@ function actionButton(key: string, label: string, action: () => Promise<void>): 
 }
 
 /** Send an admin action, then show what it did and fetch the list again. */
-async function act(route: string, body: AdminStop | AdminRemove, done: string): Promise<void> {
+async function act(
+  route: string,
+  body: AdminStop | AdminRemove | AdminAddress,
+  done: string,
+): Promise<void> {
   const answer = await adminRequest<void>(route, password, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

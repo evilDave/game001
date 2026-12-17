@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import type { AdminGame } from '../shared/admin';
+import type { AdminBlocked, AdminGame } from '../shared/admin';
 import type { PlayerId, Refusal } from '../shared/protocol';
 import { newCode } from './codes';
 import { SERVER_CONFIG } from './config';
@@ -16,8 +16,8 @@ export type AdminAccess = 'allowed' | 'wrong' | 'locked-out';
 
 /**
  * The one object for the whole server. It holds the list of running games and the limits per
- * address (admin password tries among them), in its own SQLite storage. Later it also holds the
- * block list, the "new games" switch and the history.
+ * address (admin password tries among them) and the block list, in its own SQLite storage. Later
+ * it also holds the "new games" switch and the history.
  */
 export class Registry extends DurableObject<Env> {
   private readonly sql: SqlStorage;
@@ -36,6 +36,10 @@ export class Registry extends DurableObject<Env> {
         at INTEGER NOT NULL
       );
       CREATE INDEX IF NOT EXISTS attempts_by_address ON attempts (address, kind, at);
+      CREATE TABLE IF NOT EXISTS blocked (
+        address TEXT PRIMARY KEY,
+        blocked_at INTEGER NOT NULL
+      );
       CREATE TABLE IF NOT EXISTS lockouts (
         address TEXT NOT NULL,
         kind TEXT NOT NULL,
@@ -47,6 +51,7 @@ export class Registry extends DurableObject<Env> {
 
   /** A player at `address` wants to start a game: give it a new code, or say why not. */
   async startGame(address: string): Promise<Admission> {
+    if (this.isBlocked(address)) return { ok: false, refused: 'blocked' };
     if (this.lockedOut(address, 'gameStarts')) return { ok: false, refused: 'too-many-tries' };
     if (this.runningCount() >= SERVER_CONFIG.maxRunningGames) {
       await this.forgetDeadGames();
@@ -64,6 +69,7 @@ export class Registry extends DurableObject<Env> {
 
   /** A player at `address` typed `code` to join a game: is it a running game? */
   findGame(address: string, code: string): Admission {
+    if (this.isBlocked(address)) return { ok: false, refused: 'blocked' };
     if (this.lockedOut(address, 'wrongCodes')) return { ok: false, refused: 'too-many-tries' };
     if (this.isRunning(code)) return { ok: true, code };
     this.recordAttempt(address, 'wrongCodes');
@@ -123,6 +129,43 @@ export class Registry extends DurableObject<Env> {
   async removePlayer(code: string, id: PlayerId): Promise<boolean> {
     if (!this.isRunning(code)) return false;
     return this.env.GAMES.getByName(code).adminRemove(id);
+  }
+
+  /**
+   * The admin blocks `address`: it can no longer start or join a game, and every player
+   * connected from it is removed. Kept until the admin unblocks it.
+   */
+  async block(address: string): Promise<void> {
+    this.sql.exec(
+      'INSERT OR IGNORE INTO blocked (address, blocked_at) VALUES (?, ?)',
+      address,
+      Date.now(),
+    );
+    const codes = this.sql
+      .exec<{ code: string }>('SELECT code FROM running_games')
+      .toArray()
+      .map((row) => row.code);
+    await Promise.all(codes.map((code) => this.env.GAMES.getByName(code).adminBlocked(address)));
+  }
+
+  /** The admin unblocks `address`. Returns false if it was not blocked. */
+  unblock(address: string): boolean {
+    return this.sql.exec('DELETE FROM blocked WHERE address = ?', address).rowsWritten > 0;
+  }
+
+  /** The block list, oldest first, for the admin page. */
+  blockedAddresses(): AdminBlocked[] {
+    return this.sql
+      .exec<{
+        address: string;
+        blocked_at: number;
+      }>('SELECT address, blocked_at FROM blocked ORDER BY blocked_at')
+      .toArray()
+      .map((row) => ({ address: row.address, blockedAt: row.blocked_at }));
+  }
+
+  private isBlocked(address: string): boolean {
+    return this.sql.exec('SELECT 1 FROM blocked WHERE address = ?', address).toArray().length > 0;
   }
 
   private isRunning(code: string): boolean {

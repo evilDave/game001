@@ -192,7 +192,11 @@ keeps that layer small.
 ### 10. Addresses, blocking and the history
 
 The server reads each player's address from the header Cloudflare adds to a request. Blocking is
-by address, checked when a browser connects. The block list is kept until changed.
+by address, checked when a browser connects. The block list is kept until changed. Blocking
+removes every player connected from the address, guests before a host (so a guest is told they
+were removed, not that the host left), and refuses anyone from it still waiting for a host's
+answer as blocked. The admin page blocks from a Block button beside any player or waiting
+player, and lists the blocked addresses with an Unblock button each.
 
 The history is three small tables in the registry object's storage: games (start, end, host's
 name, address and browser identifier, peak players), events (accepted, refused, left, removed,
