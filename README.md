@@ -39,6 +39,58 @@ reports); it answers `{"ok":true}`.
 To try a game with several players, open the game in two or more browser windows on the same
 machine. Single-player works without the server.
 
+## The admin page
+
+The owner watches and controls the game server from the admin page at `/admin` (locally
+<http://localhost:5173/admin>, or whichever port Vite reports). It is part of the same build as
+the game ([admin.html](admin.html), code in [src/admin/](src/admin/), settings and texts in
+[src/config/admin.ts](src/config/admin.ts)).
+
+**Password.** Every admin request needs the admin password. It is a secret on the server, never in
+the repository. For local development, put it in a file named `.dev.vars` in the project's root
+folder, which git ignores:
+
+```sh
+ADMIN_PASSWORD=any-long-random-text
+```
+
+`wrangler dev` reads the file when it starts, so restart `npm start` after creating or changing
+it. Without the password the server answers nothing at all; after 5 wrong passwords in 15 minutes
+an address is locked out for an hour (the limits are in [server/config.ts](server/config.ts)). The
+page keeps the password only until its tab is closed. On Cloudflare the password is set with
+`npx wrangler secret put ADMIN_PASSWORD`.
+
+**What it shows**, refreshed every few seconds:
+
+- **New games**: whether new games may be started, with a button to switch that off or on. While
+  it is off, starting a game is refused; running games carry on and can still take players.
+- **Running games**: each game's invite code and start time, its players (name, network address,
+  host or guest, when they joined) and anyone waiting for the host's answer.
+- **Blocked addresses**: the block list.
+- **History by host**: one row per host (told apart by a random identifier their browser keeps,
+  so a renamed host stays one row) with games started, rounds played, won and abandoned, players
+  hosted and when they last played. Click a heading to sort by it, and a host to list their games:
+  who joined, was refused, left or was removed, and how each round ended (won, abandoned, or not
+  finished). Fetched every 30 seconds.
+- **Games per day**: games started, rounds played and players joined each day (UTC).
+
+**Controls.** Each takes a second click on the same button within a few seconds, so a stray click
+does nothing.
+
+- **Stop game**: everyone in it sees "The game was stopped.", and its code stops working.
+- **Remove** a player: a guest is told they were removed and the others see them leave; removing
+  the host ends the game.
+- **Block address**, beside any player or waiting player: that address can no longer start or
+  join a game, and everyone connected from it is removed. **Unblock** in the block list undoes it.
+  Blocks are kept until undone.
+
+**Privacy.** A game's history, with its names, addresses and the host's browser identifier, is
+erased seven days after the game ended, by a clean-up that runs once a day. The block list stays
+until changed. The per-day counts are kept for good and hold no names, addresses or identifiers.
+
+Locally every browser window has the same address (usually `::1`), so blocking one blocks them
+all; unblock it from the page.
+
 ## Deployment
 
 Every push to `main` runs lint, the formatting check, the typecheck and the build in GitHub
