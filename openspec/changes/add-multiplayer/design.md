@@ -87,8 +87,11 @@ not to a WebSocket. Later moves this leaves open:
   others only show their message to the player looking. Only the host gives out keys, so a guest
   holding one is sure to be let out: their pull into the light starts at once, and the host is
   told.
-- **Round results:** when a round ends, the host also sends the server its result (won and the
-  time, or who was abandoned, or not finished) for the history (decision 10).
+- **Round results:** the host tells the server when each round starts (the first, and each "play
+  again"), and when a round ends sends its result (won and the time, or who was abandoned and the
+  score) for the history (decision 10). A round with no result when the game ends is recorded as
+  not finished: the server cannot tell when a round starts by itself, as round messages pass
+  through it unread (the owner's choice, 17 December 2026).
 - **Welcome snapshot:** when a guest is accepted, the host sends the seed, map settings, where to
   stand, who is in the game, who holds a key, the exit if open, who has escaped, and the round's
   start time, and how the round ended if it has: a player accepted after a round has ended waits

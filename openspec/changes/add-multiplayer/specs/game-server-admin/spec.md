@@ -94,7 +94,9 @@ already running are not affected.
 The server SHALL keep a history of every game started: when, the host's name and address, how
 long it lasted, the most players it had, each player who was accepted, refused, left or was
 removed (with name, address and time), and how each round ended (everyone escaped and the time,
-or who was abandoned and the score, or not finished).
+or who was abandoned and the score, or not finished). The host's browser SHALL tell the server
+when each round starts, so that a round still going when the game ends is recorded as not
+finished.
 
 #### Scenario: A finished game
 
@@ -108,6 +110,11 @@ or who was abandoned and the score, or not finished).
 - **WHEN** a host plays two rounds in one game, the first won and the second ending with a player
   abandoned
 - **THEN** the game's history lists both rounds with their own results
+
+#### Scenario: A round cut short
+
+- **WHEN** the host leaves, is removed, or the admin stops the game while a round is being played
+- **THEN** the game's history lists that round as not finished
 
 ### Requirement: History is grouped by host
 

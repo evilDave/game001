@@ -51,7 +51,10 @@ async function connect(request: Request, params: URLSearchParams, env: Env): Pro
   let admission: Admission;
   let role: ConnectRole;
   if (params.has(SOCKET_PARAMS.start)) {
-    admission = await registry.startGame(address);
+    admission = await registry.startGame(address, {
+      name,
+      browserId: params.get(SOCKET_PARAMS.start) ?? '',
+    });
     role = 'host';
   } else if (params.has(SOCKET_PARAMS.join)) {
     admission = await registry.findGame(address, cleanCode(params.get(SOCKET_PARAMS.join) ?? ''));

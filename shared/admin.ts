@@ -22,6 +22,8 @@ export const ADMIN_ROUTES = {
   unblock: 'unblock',
   /** POST an AdminNewGames: switch the starting of new games on or off. */
   newGames: 'new-games',
+  /** GET: the history of games (AdminHistory). */
+  history: 'history',
 } as const;
 
 /** The value of the Authorization header that carries the admin password. */
@@ -97,4 +99,53 @@ export interface AdminAddress {
 /** The body of ADMIN_ROUTES.newGames. */
 export interface AdminNewGames {
   on: boolean;
+}
+
+/** Something that happened to a player in a game. */
+export interface AdminHistoryEvent {
+  kind: 'accepted' | 'refused' | 'left' | 'removed';
+  name: string;
+  address: string;
+  /** When, milliseconds since 1970. */
+  at: number;
+  /** Why a player was refused (a Refusal from shared/protocol.ts). */
+  reason?: string;
+}
+
+/** One round of a game, numbered from 1, and how it ended. */
+export type AdminHistoryRound = { number: number; startedAt: number } & (
+  | { outcome: 'playing' }
+  | { outcome: 'not-finished'; endedAt: number }
+  | { outcome: 'won'; endedAt: number; seconds: number }
+  | {
+      outcome: 'abandoned';
+      endedAt: number;
+      seconds: number;
+      /** How many got out, of how many players. */
+      escaped: number;
+      players: number;
+      /** The names of those left behind. */
+      abandoned: string[];
+    }
+);
+
+/** A game in the history. */
+export interface AdminHistoryGame {
+  code: string;
+  startedAt: number;
+  /** When it ended; missing while it is running. */
+  endedAt?: number;
+  /** `browserId` is the host browser's own random identifier, to tell hosts apart. */
+  host: { name: string; address: string; browserId: string };
+  /** The most players it had at once, the host included. */
+  peakPlayers: number;
+  /** Oldest first. */
+  events: AdminHistoryEvent[];
+  rounds: AdminHistoryRound[];
+}
+
+/** The answer to ADMIN_ROUTES.history. */
+export interface AdminHistory {
+  /** Newest first. */
+  games: AdminHistoryGame[];
 }

@@ -239,6 +239,7 @@ function showEnding(ending: Ending) {
 const lobby = new Lobby({
   hostStarted: () => {
     newMultiplayerRound();
+    lobby.session?.sendRoundStarted();
     enterGame();
   },
   welcome: () => ({
@@ -322,6 +323,7 @@ function playAgainTogether() {
   roundOver = false;
   endScreen.hidden = true;
   newMultiplayerRound();
+  session.sendRoundStarted();
   otherPoses.clear();
   poseSender.resend();
   const host = { ...player.position, yaw: player.yawRadians };

@@ -1,9 +1,10 @@
 import { DurableObject } from 'cloudflare:workers';
-import type { AdminBlocked, AdminGame } from '../shared/admin';
-import type { PlayerId, Refusal } from '../shared/protocol';
+import type { AdminBlocked, AdminGame, AdminHistoryGame } from '../shared/admin';
+import type { PlayerId, Refusal, RoundResult } from '../shared/protocol';
 import { newCode } from './codes';
 import { SERVER_CONFIG } from './config';
 import type { Env } from './env';
+import { History, type HistoryEventKind } from './history';
 
 /** A limit on how often one address may do something (see SERVER_CONFIG.limits). */
 type LimitKind = keyof typeof SERVER_CONFIG.limits;
@@ -21,11 +22,12 @@ export type AdminAccess = 'allowed' | 'wrong' | 'locked-out';
 
 /**
  * The one object for the whole server. It holds the list of running games and the limits per
- * address (admin password tries among them), the block list and the "new games" switch, in its
- * own SQLite storage. Later it also holds the history.
+ * address (admin password tries among them), the block list, the "new games" switch and the
+ * history (server/history.ts), in its own SQLite storage.
  */
 export class Registry extends DurableObject<Env> {
   private readonly sql: SqlStorage;
+  private readonly history: History;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -56,10 +58,14 @@ export class Registry extends DurableObject<Env> {
         PRIMARY KEY (address, kind)
       );
     `);
+    this.history = new History(this.sql);
   }
 
-  /** A player at `address` wants to start a game: give it a new code, or say why not. */
-  async startGame(address: string): Promise<Admission> {
+  /**
+   * A player at `address` wants to start a game: give it a new code, or say why not. `host` is
+   * their name and their browser's identifier, for the history.
+   */
+  async startGame(address: string, host: { name: string; browserId: string }): Promise<Admission> {
     if (this.isBlocked(address)) return { ok: false, refused: 'blocked' };
     if (!this.newGamesOn()) return { ok: false, refused: 'new-games-off' };
     if (this.lockedOut(address, 'gameStarts')) return { ok: false, refused: 'too-many-tries' };
@@ -74,6 +80,7 @@ export class Registry extends DurableObject<Env> {
     do code = newCode();
     while (this.isRunning(code));
     this.sql.exec('INSERT INTO running_games (code, started_at) VALUES (?, ?)', code, Date.now());
+    this.history.gameStarted(code, { ...host, address });
     return { ok: true, code };
   }
 
@@ -89,6 +96,37 @@ export class Registry extends DurableObject<Env> {
   /** A game has ended: its code is free again. */
   gameEnded(code: string): void {
     this.sql.exec('DELETE FROM running_games WHERE code = ?', code);
+    this.history.gameEnded(code);
+  }
+
+  /** For the history: something happened to a player in running game `code`. */
+  playerEvent(
+    code: string,
+    kind: HistoryEventKind,
+    player: { name: string; address: string },
+    reason?: string,
+  ): void {
+    this.history.event(code, kind, player, reason);
+  }
+
+  /** For the history: running game `code` now has `players` players. */
+  playerCount(code: string, players: number): void {
+    this.history.playerCount(code, players);
+  }
+
+  /** For the history: the host of game `code` started a round. */
+  roundStarted(code: string): void {
+    this.history.roundStarted(code);
+  }
+
+  /** For the history: the host of game `code` reported how its round ended. */
+  roundEnded(code: string, result: RoundResult): void {
+    this.history.roundEnded(code, result);
+  }
+
+  /** The history of games, for the admin page. */
+  historyGames(): AdminHistoryGame[] {
+    return this.history.games();
   }
 
   /**

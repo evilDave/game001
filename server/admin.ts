@@ -4,6 +4,7 @@ import {
   passwordFrom,
   type AdminAddress,
   type AdminGames,
+  type AdminHistory,
   type AdminNewGames,
   type AdminRemove,
   type AdminStop,
@@ -91,6 +92,11 @@ export async function handleAdmin(request: Request, url: URL, env: Env): Promise
       if (!isNewGames(body)) return empty(STATUS.badRequest);
       await registry.setNewGames(body.on);
       return empty(STATUS.done);
+    }
+    case ADMIN_ROUTES.history: {
+      if (request.method !== 'GET') return empty(STATUS.methodNotAllowed);
+      const answer: AdminHistory = { games: await registry.historyGames() };
+      return Response.json(answer, { headers: NO_STORE });
     }
     default:
       return empty(STATUS.notFound);

@@ -13,6 +13,7 @@ import {
 } from '../shared/protocol';
 import { SERVER_CONFIG } from './config';
 import { REGISTRY_NAME, type Env } from './env';
+import { cleanRoundResult, type HistoryEventKind } from './history';
 
 /** Where a connection stands in the game. A closed connection that has been dealt with is gone. */
 type Role = 'host' | 'guest' | 'waiting' | 'gone';
@@ -82,6 +83,7 @@ export class Game extends DurableObject<Env> {
       if (refusal) {
         socket.serializeAttachment(member(0, 'gone'));
         if (refusal === 'not-found') await this.end(code);
+        else await this.record(code, 'refused', { name, address }, refusal);
         endConnection(socket, { type: 'refused', reason: refusal });
       } else {
         const id = (await this.ctx.storage.get<number>(NEXT_ID_KEY)) ?? HOST_ID + 1;
@@ -151,6 +153,7 @@ export class Game extends DurableObject<Env> {
       if (waiting.member.role !== 'waiting' || waiting.member.address !== address) continue;
       waiting.socket.serializeAttachment({ ...waiting.member, role: 'gone' });
       endConnection(waiting.socket, { type: 'refused', reason: 'blocked' });
+      await this.record(waiting.member.code, 'refused', waiting.member, 'blocked');
       const host = this.host();
       if (host) send(host.socket, { type: 'join-withdrawn', id: waiting.member.id });
     }
@@ -164,6 +167,7 @@ export class Game extends DurableObject<Env> {
     const { id } = removed.member;
     removed.socket.serializeAttachment({ ...removed.member, role: 'gone' });
     endConnection(removed.socket, { type: 'removed' });
+    await this.record(removed.member.code, 'removed', removed.member);
     if (removed.member.role === 'host') {
       await this.end(removed.member.code, 'host-left');
     } else {
@@ -197,16 +201,16 @@ export class Game extends DurableObject<Env> {
       send(socket, { type: 'ignored', reason: 'malformed' });
       return;
     }
-    const allowed = this.handle(me, message);
+    const allowed = await this.handle(me, message);
     if (!allowed) send(socket, { type: 'ignored', reason: 'not-allowed' });
   }
 
   /** Act on a message from `me`. Returns false if `me` may not send it. */
-  private handle(me: Member, message: ClientMessage): boolean {
+  private async handle(me: Member, message: ClientMessage): Promise<boolean> {
     switch (message.type) {
       case 'answer': {
         if (me.role !== 'host') return false;
-        this.answer(message.id, message.accept);
+        await this.answer(message.id, message.accept);
         return true;
       }
       case 'pose': {
@@ -230,23 +234,28 @@ export class Game extends DurableObject<Env> {
         }
         return true;
       }
+      case 'round-started': {
+        if (me.role !== 'host') return false;
+        await this.registry().roundStarted(me.code);
+        return true;
+      }
       case 'round-result': {
-        // Kept for the admin's history (added with the history).
-        return me.role === 'host';
+        if (me.role !== 'host') return false;
+        await this.registry().roundEnded(me.code, message.result);
+        return true;
       }
     }
   }
 
   /** The host's answer to a waiting player. */
-  private answer(id: PlayerId, accept: boolean): void {
+  private async answer(id: PlayerId, accept: boolean): Promise<void> {
     const waiting = this.members().find((m) => m.member.role === 'waiting' && m.member.id === id);
     if (!waiting) return; // Gave up already.
     if (!accept || this.players().length >= SERVER_CONFIG.maxPlayers) {
+      const reason: Refusal = accept ? 'full' : 'host-said-no';
       waiting.socket.serializeAttachment({ ...waiting.member, role: 'gone' });
-      endConnection(waiting.socket, {
-        type: 'refused',
-        reason: accept ? 'full' : 'host-said-no',
-      });
+      endConnection(waiting.socket, { type: 'refused', reason });
+      await this.record(waiting.member.code, 'refused', waiting.member, reason);
       return;
     }
     const joined: Member = { ...waiting.member, role: 'guest', connectedAt: Date.now() };
@@ -261,6 +270,8 @@ export class Game extends DurableObject<Env> {
       you: id,
       players: this.players().map((p) => ({ id: p.member.id, name: p.member.name })),
     });
+    await this.record(joined.code, 'accepted', joined);
+    await this.registry().playerCount(joined.code, this.players().length);
   }
 
   async webSocketClose(socket: WebSocket): Promise<void> {
@@ -283,7 +294,9 @@ export class Game extends DurableObject<Env> {
       for (const p of this.players()) {
         send(p.socket, { type: 'player-left', id: me.id, reason: 'left' });
       }
+      await this.record(me.code, 'left', me);
     } else {
+      await this.record(me.code, 'left', me);
       await this.end(me.code, 'host-left');
     }
   }
@@ -299,7 +312,27 @@ export class Game extends DurableObject<Env> {
       if (reason) endConnection(m.socket, { type: 'game-over', reason });
     }
     await this.ctx.storage.deleteAll();
-    await this.env.REGISTRY.getByName(REGISTRY_NAME).gameEnded(code);
+    await this.registry().gameEnded(code);
+  }
+
+  /** The one registry object, which keeps the history among other things. */
+  private registry() {
+    return this.env.REGISTRY.getByName(REGISTRY_NAME);
+  }
+
+  /** Note in the history that something happened to `player` in game `code`. */
+  private async record(
+    code: string,
+    kind: HistoryEventKind,
+    player: { name: string; address: string },
+    reason?: Refusal,
+  ): Promise<void> {
+    await this.registry().playerEvent(
+      code,
+      kind,
+      { name: player.name, address: player.address },
+      reason,
+    );
   }
 
   /** Every connection, with what the game knows about it. */
@@ -366,10 +399,12 @@ function parse(data: string): ClientMessage | undefined {
     case 'from-host':
       if (!('payload' in m) || (m.to !== undefined && !isId(m.to))) return undefined;
       return { type: 'from-host', to: m.to, payload: m.payload };
-    case 'round-result':
-      return typeof m.result === 'object' && m.result !== null
-        ? ({ type: 'round-result', result: m.result } as ClientMessage)
-        : undefined;
+    case 'round-started':
+      return { type: 'round-started' };
+    case 'round-result': {
+      const result = cleanRoundResult(m.result);
+      return result ? { type: 'round-result', result } : undefined;
+    }
     default:
       return undefined;
   }

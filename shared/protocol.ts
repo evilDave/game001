@@ -9,7 +9,7 @@
  */
 
 /** The version of the messages. A browser with a different version is told to reload. */
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 /** The path the game connects to for a multiplayer game (a WebSocket). */
 export const GAME_SOCKET_PATH = '/api/game';
@@ -89,6 +89,8 @@ export type ClientMessage<P = unknown> =
   | { type: 'to-host'; payload: P }
   /** A round message from the host to one player, or to every guest if `to` is left out. */
   | { type: 'from-host'; to?: PlayerId; payload: P }
+  /** From the host: a round has started (the first, or the next on playing again), for the admin's history. */
+  | { type: 'round-started' }
   /** From the host: how a round ended, for the admin's history. */
   | { type: 'round-result'; result: RoundResult };
 

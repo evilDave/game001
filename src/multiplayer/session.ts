@@ -102,6 +102,11 @@ export class Session<P = unknown> {
     this.transport.send({ type: 'from-host', to, payload });
   }
 
+  /** Host: a round has started, for the admin's history. */
+  sendRoundStarted(): void {
+    this.transport.send({ type: 'round-started' });
+  }
+
   /** Host: how a round ended, for the admin's history. */
   sendRoundResult(result: RoundResult): void {
     this.transport.send({ type: 'round-result', result });

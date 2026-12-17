@@ -134,7 +134,7 @@ last.
       and removing connected players; verify a blocked window cannot start or join
 - [x] 7.5 Implement the "new games" switch; verify running games carry on and new starts are
       refused with the message
-- [ ] 7.6 Record the history on the server: games, players accepted, refused, left and removed,
+- [x] 7.6 Record the history on the server: games, players accepted, refused, left and removed,
       and each round's result as reported by the host, with the host's browser identifier; verify
       a two-round local game produces the expected rows
 - [ ] 7.7 Show the history on the admin page grouped by host, with the counts, sorting, and a
