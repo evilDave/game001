@@ -71,6 +71,21 @@ button:hover {
   opacity: 0.8;
 }
 
+#new-games {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+#new-games p {
+  margin: 0;
+}
+
+.switch-off {
+  color: #f0a58f;
+}
+
 .game {
   border: 1px solid #4a4636;
   border-radius: 6px;

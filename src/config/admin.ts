@@ -11,7 +11,8 @@ export const ADMIN_CONFIG = {
    */
   passwordStorageKey: 'game001.admin.password',
   /**
-   * Stopping a game, removing a player, and blocking or unblocking an address take a second click on the same button within this
+   * Stopping a game, removing a player, blocking or unblocking an address, and switching new games
+   * on or off take a second click on the same button within this
    * time, so a stray click does nothing, seconds.
    */
   confirmSeconds: 4,
@@ -40,13 +41,20 @@ export const ADMIN_CONFIG = {
     waitingColumns: ['Name', 'Address', 'Asked', ''],
     stopGame: 'Stop game',
     removePlayer: 'Remove',
+    newGamesOn: 'New games: on. Anyone may start a game.',
+    newGamesOff: 'New games: off. Running games carry on; starting a game is refused.',
+    switchNewGamesOff: 'Switch new games off',
+    switchNewGamesOn: 'Switch new games on',
+    /** After switching, shown in place of the action's target. */
+    switchedNewGamesOff: 'New games switched off.',
+    switchedNewGamesOn: 'New games switched on.',
     blockAddress: 'Block address',
     unblockAddress: 'Unblock',
     blockedAddresses: 'Blocked addresses',
     noBlocked: 'No addresses are blocked.',
     /** The last column holds the Unblock buttons. */
     blockedColumns: ['Address', 'Blocked', ''],
-    /** A Stop, Remove, Block or Unblock button after its first click, waiting for the second. */
+    /** An action button after its first click, waiting for the second. */
     confirm: 'Click again to confirm',
     /** After an action, before the game's code or the player's name. */
     stopped: 'Stopped',

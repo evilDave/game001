@@ -4,6 +4,7 @@ import {
   type AdminBlocked,
   type AdminGame,
   type AdminGames,
+  type AdminNewGames,
   type AdminPlayer,
   type AdminRemove,
   type AdminStop,
@@ -32,6 +33,7 @@ const status = element('status');
 const dashboard = element('dashboard');
 const gamesList = element('games');
 const blockedList = element('blocked');
+const newGamesSection = element('new-games');
 
 document.title = texts.title;
 element('title').textContent = texts.title;
@@ -46,6 +48,7 @@ let refreshTimer: number | undefined;
 /** The games last fetched, to draw again when a button changes. */
 let shownGames: AdminGame[] = [];
 let shownBlocked: AdminBlocked[] = [];
+let shownNewGamesOn = true;
 /** The Stop or Remove button clicked once and waiting for its second click, by its key. */
 let armed: string | undefined;
 let disarmTimer: number | undefined;
@@ -91,6 +94,7 @@ async function refresh(signingIn: boolean): Promise<void> {
   dashboard.hidden = false;
   shownGames = answer.value.games;
   shownBlocked = answer.value.blocked;
+  shownNewGamesOn = answer.value.newGamesOn;
   showGames();
   const updated = `${texts.updatedAt} ${new Date().toLocaleTimeString()}`;
   status.textContent = notice ? `${notice} ${updated}` : updated;
@@ -124,6 +128,7 @@ function signOut(message: string): void {
 
 /** Draw the running games and the block list as last fetched. */
 function showGames(): void {
+  showNewGames();
   showBlocked();
   const games = shownGames;
   element('games-heading').textContent = `${texts.runningGames} (${games.length})`;
@@ -189,6 +194,24 @@ function removeButton(game: AdminGame, player: AdminPlayer): HTMLButtonElement {
   });
 }
 
+function showNewGames(): void {
+  const on = shownNewGamesOn;
+  const state = paragraph(
+    on ? texts.newGamesOn : texts.newGamesOff,
+    on ? 'switch-on' : 'switch-off',
+  );
+  const label = on ? texts.switchNewGamesOff : texts.switchNewGamesOn;
+  const button = actionButton(`new games ${on ? 'off' : 'on'}`, label, async () => {
+    const body: AdminNewGames = { on: !on };
+    return act(
+      ADMIN_ROUTES.newGames,
+      body,
+      on ? texts.switchedNewGamesOff : texts.switchedNewGamesOn,
+    );
+  });
+  newGamesSection.replaceChildren(state, button);
+}
+
 function showBlocked(): void {
   if (shownBlocked.length === 0) {
     blockedList.replaceChildren(paragraph(texts.noBlocked, 'empty'));
@@ -247,7 +270,7 @@ function actionButton(key: string, label: string, action: () => Promise<void>): 
 /** Send an admin action, then show what it did and fetch the list again. */
 async function act(
   route: string,
-  body: AdminStop | AdminRemove | AdminAddress,
+  body: AdminStop | AdminRemove | AdminAddress | AdminNewGames,
   done: string,
 ): Promise<void> {
   const answer = await adminRequest<void>(route, password, {

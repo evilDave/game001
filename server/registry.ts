@@ -11,13 +11,18 @@ type LimitKind = keyof typeof SERVER_CONFIG.limits;
 /** The answer to a request to start or join: allowed, or refused with the reason. */
 export type Admission = { ok: true; code: string } | { ok: false; refused: Refusal };
 
+/** The settings table's key for the admin's "new games" switch, and its two values. */
+const NEW_GAMES_KEY = 'newGames';
+const SWITCH_ON = 'on';
+const SWITCH_OFF = 'off';
+
 /** The answer to an admin password: right, wrong, or not checked because of too many wrong tries. */
 export type AdminAccess = 'allowed' | 'wrong' | 'locked-out';
 
 /**
  * The one object for the whole server. It holds the list of running games and the limits per
- * address (admin password tries among them) and the block list, in its own SQLite storage. Later
- * it also holds the "new games" switch and the history.
+ * address (admin password tries among them), the block list and the "new games" switch, in its
+ * own SQLite storage. Later it also holds the history.
  */
 export class Registry extends DurableObject<Env> {
   private readonly sql: SqlStorage;
@@ -40,6 +45,10 @@ export class Registry extends DurableObject<Env> {
         address TEXT PRIMARY KEY,
         blocked_at INTEGER NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      );
       CREATE TABLE IF NOT EXISTS lockouts (
         address TEXT NOT NULL,
         kind TEXT NOT NULL,
@@ -52,6 +61,7 @@ export class Registry extends DurableObject<Env> {
   /** A player at `address` wants to start a game: give it a new code, or say why not. */
   async startGame(address: string): Promise<Admission> {
     if (this.isBlocked(address)) return { ok: false, refused: 'blocked' };
+    if (!this.newGamesOn()) return { ok: false, refused: 'new-games-off' };
     if (this.lockedOut(address, 'gameStarts')) return { ok: false, refused: 'too-many-tries' };
     if (this.runningCount() >= SERVER_CONFIG.maxRunningGames) {
       await this.forgetDeadGames();
@@ -162,6 +172,23 @@ export class Registry extends DurableObject<Env> {
       }>('SELECT address, blocked_at FROM blocked ORDER BY blocked_at')
       .toArray()
       .map((row) => ({ address: row.address, blockedAt: row.blocked_at }));
+  }
+
+  /** Whether new games may be started (the admin's switch; on unless switched off). */
+  newGamesOn(): boolean {
+    const row = this.sql
+      .exec<{ value: string }>('SELECT value FROM settings WHERE key = ?', NEW_GAMES_KEY)
+      .toArray()[0];
+    return row?.value !== SWITCH_OFF;
+  }
+
+  /** The admin switches the starting of new games on or off. Running games carry on either way. */
+  setNewGames(on: boolean): void {
+    this.sql.exec(
+      'INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)',
+      NEW_GAMES_KEY,
+      on ? SWITCH_ON : SWITCH_OFF,
+    );
   }
 
   private isBlocked(address: string): boolean {

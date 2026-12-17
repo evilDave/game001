@@ -198,6 +198,10 @@ were removed, not that the host left), and refuses anyone from it still waiting 
 answer as blocked. The admin page blocks from a Block button beside any player or waiting
 player, and lists the blocked addresses with an Unblock button each.
 
+The "new games" switch is kept in the registry's storage, so it survives restarts, and is on until
+the admin switches it off. While it is off, starting a game is refused; running games carry on,
+and can still take new players.
+
 The history is three small tables in the registry object's storage: games (start, end, host's
 name, address and browser identifier, peak players), events (accepted, refused, left, removed,
 with name, address and time) and rounds (result, time, who escaped, who was abandoned). The admin

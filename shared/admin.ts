@@ -10,7 +10,7 @@ export const ADMIN_API_PATH = '/api/admin';
 
 /** The admin requests, each at ADMIN_API_PATH followed by a slash and its name. */
 export const ADMIN_ROUTES = {
-  /** GET: the running games and the block list (AdminGames). */
+  /** GET: the running games, the block list and the "new games" switch (AdminGames). */
   games: 'games',
   /** POST an AdminStop: stop a running game. */
   stop: 'stop',
@@ -20,6 +20,8 @@ export const ADMIN_ROUTES = {
   block: 'block',
   /** POST an AdminAddress: unblock an address. */
   unblock: 'unblock',
+  /** POST an AdminNewGames: switch the starting of new games on or off. */
+  newGames: 'new-games',
 } as const;
 
 /** The value of the Authorization header that carries the admin password. */
@@ -72,6 +74,8 @@ export interface AdminBlocked {
 export interface AdminGames {
   games: AdminGame[];
   blocked: AdminBlocked[];
+  /** Whether new games may be started. */
+  newGamesOn: boolean;
 }
 
 /** The body of ADMIN_ROUTES.stop. */
@@ -88,4 +92,9 @@ export interface AdminRemove {
 /** The body of ADMIN_ROUTES.block and ADMIN_ROUTES.unblock. */
 export interface AdminAddress {
   address: string;
+}
+
+/** The body of ADMIN_ROUTES.newGames. */
+export interface AdminNewGames {
+  on: boolean;
 }

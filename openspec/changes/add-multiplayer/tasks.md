@@ -132,7 +132,7 @@ last.
       screens and the list updates
 - [x] 7.4 Implement blocking and unblocking an address, refusing blocked addresses at connection
       and removing connected players; verify a blocked window cannot start or join
-- [ ] 7.5 Implement the "new games" switch; verify running games carry on and new starts are
+- [x] 7.5 Implement the "new games" switch; verify running games carry on and new starts are
       refused with the message
 - [ ] 7.6 Record the history on the server: games, players accepted, refused, left and removed,
       and each round's result as reported by the host, with the host's browser identifier; verify

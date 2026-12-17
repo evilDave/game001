@@ -4,6 +4,7 @@ import {
   passwordFrom,
   type AdminAddress,
   type AdminGames,
+  type AdminNewGames,
   type AdminRemove,
   type AdminStop,
 } from '../shared/admin';
@@ -54,6 +55,7 @@ export async function handleAdmin(request: Request, url: URL, env: Env): Promise
       const answer: AdminGames = {
         games: await registry.runningGames(),
         blocked: await registry.blockedAddresses(),
+        newGamesOn: await registry.newGamesOn(),
       };
       return Response.json(answer, { headers: NO_STORE });
     }
@@ -82,6 +84,13 @@ export async function handleAdmin(request: Request, url: URL, env: Env): Promise
       const body = await readBody(request);
       if (!isAddress(body)) return empty(STATUS.badRequest);
       return empty((await registry.unblock(body.address)) ? STATUS.done : STATUS.notFound);
+    }
+    case ADMIN_ROUTES.newGames: {
+      if (request.method !== 'POST') return empty(STATUS.methodNotAllowed);
+      const body = await readBody(request);
+      if (!isNewGames(body)) return empty(STATUS.badRequest);
+      await registry.setNewGames(body.on);
+      return empty(STATUS.done);
     }
     default:
       return empty(STATUS.notFound);
@@ -122,4 +131,10 @@ function isAddress(
   body: Record<string, unknown> | undefined,
 ): body is AdminAddress & Record<string, unknown> {
   return typeof body?.address === 'string' && body.address.trim() !== '';
+}
+
+function isNewGames(
+  body: Record<string, unknown> | undefined,
+): body is AdminNewGames & Record<string, unknown> {
+  return typeof body?.on === 'boolean';
 }
