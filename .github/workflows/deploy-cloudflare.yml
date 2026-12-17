@@ -1,0 +1,39 @@
+# Check, build and deploy the latest main to Cloudflare: the game, its server and the admin page.
+# Started by hand only (Actions → "Deploy to Cloudflare" → Run workflow), and the deploy only runs
+# if every check passes. The GitHub Pages workflow (deploy.yml) is separate and unchanged.
+# See openspec/changes/add-multiplayer/design.md, decisions 9 and 12.
+name: Deploy to Cloudflare
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Only one deploy at a time; a second run waits for the first to finish.
+concurrency:
+  group: cloudflare
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      # Always main, even if the run is started from another branch.
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
+      # Type-checks the game and the server, then builds the game into dist/.
+      - run: npm run build
+      # Uploads the server and dist/ as one new version and makes it live (wrangler.jsonc).
+      - run: npx wrangler deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
