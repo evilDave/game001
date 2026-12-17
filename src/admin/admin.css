@@ -1,0 +1,110 @@
+/* The admin page: plain and readable, in the colours of the game's screens. */
+
+body {
+  margin: 0 auto;
+  padding: 1rem 1.5rem 3rem;
+  max-width: 70rem;
+  background: #16150f;
+  color: #e8e2c8;
+  font-family: system-ui, sans-serif;
+  line-height: 1.4;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+h1 {
+  font-size: 1.4rem;
+}
+
+h2 {
+  font-size: 1.15rem;
+  margin-top: 1.5rem;
+}
+
+h3 {
+  font-size: 1rem;
+  margin: 0 0 0.5rem;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+  background: #2a281d;
+  border: 1px solid #6b6650;
+  border-radius: 4px;
+  padding: 0.35rem 0.8rem;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:hover {
+  background: #3a3727;
+}
+
+#sign-in {
+  display: flex;
+  align-items: end;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+#sign-in label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+#status {
+  min-height: 1.4em;
+  opacity: 0.8;
+}
+
+.game {
+  border: 1px solid #4a4636;
+  border-radius: 6px;
+  padding: 0.75rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.game .meta {
+  opacity: 0.75;
+  margin: 0 0 0.5rem;
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+  margin-bottom: 0.5rem;
+}
+
+th,
+td {
+  text-align: left;
+  padding: 0.25rem 0.75rem 0.25rem 0;
+  border-bottom: 1px solid #333023;
+}
+
+th {
+  font-weight: 600;
+  opacity: 0.75;
+}
+
+.address {
+  font-family: ui-monospace, monospace;
+}
+
+.empty {
+  opacity: 0.7;
+}

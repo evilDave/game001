@@ -1,4 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
+import type { AdminPlayer, AdminWaiting } from '../shared/admin';
 import {
   HOST_ID,
   sameName,
@@ -97,6 +98,27 @@ export class Game extends DurableObject<Env> {
   /** Whether the game is still running: its host is connected. */
   isRunning(): boolean {
     return this.host() !== undefined;
+  }
+
+  /** Who is in the game and who is waiting, for the admin page; undefined if it is not running. */
+  adminView(): { players: AdminPlayer[]; waiting: AdminWaiting[] } | undefined {
+    if (!this.isRunning()) return undefined;
+    const players: AdminPlayer[] = [];
+    const waiting: AdminWaiting[] = [];
+    for (const { member } of this.members()) {
+      const { name, address, role, connectedAt } = member;
+      if (role === 'host' || role === 'guest') {
+        players.push({ name, address, role, joinedAt: connectedAt });
+      } else if (role === 'waiting') {
+        waiting.push({ name, address, askedAt: connectedAt });
+      }
+    }
+    // The host first, then guests in the order they joined.
+    players.sort(
+      (a, b) => Number(b.role === 'host') - Number(a.role === 'host') || a.joinedAt - b.joinedAt,
+    );
+    waiting.sort((a, b) => a.askedAt - b.askedAt);
+    return { players, waiting };
   }
 
   /** Why a player with `name` cannot ask to join right now, if they cannot. */

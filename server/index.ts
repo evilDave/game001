@@ -6,6 +6,7 @@ import {
   SOCKET_PARAMS,
   type ServerMessage,
 } from '../shared/protocol';
+import { handleAdmin, isAdminRequest } from './admin';
 import { CONNECT_PARAMS, endConnection, type ConnectRole } from './game';
 import { REGISTRY_NAME, type Env } from './env';
 import type { Admission } from './registry';
@@ -32,6 +33,7 @@ export default {
       }
       return connect(request, url.searchParams, env);
     }
+    if (isAdminRequest(url)) return handleAdmin(request, url, env);
     return new Response('Not found', { status: 404 });
   },
 } satisfies ExportedHandler<Env>;

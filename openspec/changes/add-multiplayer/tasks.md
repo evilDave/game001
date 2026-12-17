@@ -123,9 +123,9 @@ last.
 
 ## 7. Admin
 
-- [ ] 7.1 Add the admin password as a server secret (a local value for development) and protect
+- [x] 7.1 Add the admin password as a server secret (a local value for development) and protect
       every admin request, with a limit on wrong tries; verify requests without it return nothing
-- [ ] 7.2 Build the admin page: password prompt, the list of running games with players, names,
+- [x] 7.2 Build the admin page: password prompt, the list of running games with players, names,
       addresses, roles and waiting players, refreshed every few seconds; verify against two
       local games
 - [ ] 7.3 Implement stopping a game and removing a player; verify the players see the right

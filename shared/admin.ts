@@ -1,0 +1,55 @@
+/**
+ * The admin page's requests to the game server, and what they answer: shared by the server and
+ * the admin page (admin.html, src/admin/). No browser or Cloudflare APIs.
+ */
+
+/** Every admin request is under this path, and carries the password (see adminAuthorization). */
+export const ADMIN_API_PATH = '/api/admin';
+
+/** The admin requests, each at ADMIN_API_PATH followed by a slash and its name. */
+export const ADMIN_ROUTES = {
+  /** GET: the running games (AdminGames). */
+  games: 'games',
+} as const;
+
+/** The value of the Authorization header that carries the admin password. */
+export function adminAuthorization(password: string): string {
+  return `Bearer ${password}`;
+}
+
+/** The password in an Authorization header, if it holds one. */
+export function passwordFrom(authorization: string | null): string | undefined {
+  const match = /^Bearer (.+)$/.exec(authorization ?? '');
+  return match?.[1];
+}
+
+/** A player in a running game, as the admin sees them. */
+export interface AdminPlayer {
+  name: string;
+  address: string;
+  role: 'host' | 'guest';
+  /** When they joined (for the host, when they started the game), milliseconds since 1970. */
+  joinedAt: number;
+}
+
+/** A player waiting for the host's answer. */
+export interface AdminWaiting {
+  name: string;
+  address: string;
+  /** When they asked to join, milliseconds since 1970. */
+  askedAt: number;
+}
+
+export interface AdminGame {
+  /** The invite code, its words joined by SHARED_RULES.codeSeparator. */
+  code: string;
+  /** When it started, milliseconds since 1970. */
+  startedAt: number;
+  players: AdminPlayer[];
+  waiting: AdminWaiting[];
+}
+
+/** The answer to ADMIN_ROUTES.games. */
+export interface AdminGames {
+  games: AdminGame[];
+}

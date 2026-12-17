@@ -5,8 +5,13 @@ import type { Registry } from './registry';
 export interface Env {
   /** One object per running game, named by its invite code. */
   GAMES: DurableObjectNamespace<Game>;
-  /** One object for the whole server: running games, limits, and later the block list and history. */
+  /** One object for the whole server: running games, limits, admin password tries, and later the block list and history. */
   REGISTRY: DurableObjectNamespace<Registry>;
+  /**
+   * The admin password: a secret set on the host (`wrangler secret put ADMIN_PASSWORD`), and for
+   * local development in `.dev.vars`, which git ignores. Unset, every admin request is refused.
+   */
+  ADMIN_PASSWORD?: string;
 }
 
 /** The name of the one registry object. */

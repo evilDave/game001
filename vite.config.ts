@@ -58,6 +58,11 @@ export default defineConfig({
     },
   },
   build: {
+    rolldownOptions: {
+      // Two pages: the game, and the owner's admin page (served at /admin; see design.md
+      // decision 11 of the add-multiplayer change).
+      input: { game: 'index.html', admin: 'admin.html' },
+    },
     // Babylon.js is large; avoid a warning on every build.
     chunkSizeWarningLimit: 2000,
   },

@@ -1,4 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
+import type { AdminGame } from '../shared/admin';
 import type { Refusal } from '../shared/protocol';
 import { newCode } from './codes';
 import { SERVER_CONFIG } from './config';
@@ -10,10 +11,13 @@ type LimitKind = keyof typeof SERVER_CONFIG.limits;
 /** The answer to a request to start or join: allowed, or refused with the reason. */
 export type Admission = { ok: true; code: string } | { ok: false; refused: Refusal };
 
+/** The answer to an admin password: right, wrong, or not checked because of too many wrong tries. */
+export type AdminAccess = 'allowed' | 'wrong' | 'locked-out';
+
 /**
  * The one object for the whole server. It holds the list of running games and the limits per
- * address, in its own SQLite storage. Later it also holds the block list, the "new games" switch
- * and the history.
+ * address (admin password tries among them), in its own SQLite storage. Later it also holds the
+ * block list, the "new games" switch and the history.
  */
 export class Registry extends DurableObject<Env> {
   private readonly sql: SqlStorage;
@@ -69,6 +73,44 @@ export class Registry extends DurableObject<Env> {
   /** A game has ended: its code is free again. */
   gameEnded(code: string): void {
     this.sql.exec('DELETE FROM running_games WHERE code = ?', code);
+  }
+
+  /**
+   * Check an admin password sent from `address`. Wrong ones count towards the address's limit,
+   * and the right one clears the count; once the address is locked out, no password is checked
+   * until the lockout ends.
+   */
+  async checkAdminPassword(address: string, password: string | undefined): Promise<AdminAccess> {
+    if (this.lockedOut(address, 'adminPasswords')) return 'locked-out';
+    const secret = this.env.ADMIN_PASSWORD;
+    if (secret && password !== undefined && (await sameSecret(password, secret))) {
+      this.forgetAttempts(address, 'adminPasswords');
+      return 'allowed';
+    }
+    this.recordAttempt(address, 'adminPasswords');
+    return 'wrong';
+  }
+
+  /** The running games, with who is in each, for the admin page. */
+  async runningGames(): Promise<AdminGame[]> {
+    const rows = this.sql
+      .exec<{
+        code: string;
+        started_at: number;
+      }>('SELECT code, started_at FROM running_games ORDER BY started_at')
+      .toArray();
+    const games = await Promise.all(
+      rows.map(async (row): Promise<AdminGame | undefined> => {
+        const view = await this.env.GAMES.getByName(row.code).adminView();
+        if (!view) {
+          // Ended without saying so (see forgetDeadGames).
+          this.gameEnded(row.code);
+          return undefined;
+        }
+        return { code: row.code, startedAt: row.started_at, ...view };
+      }),
+    );
+    return games.filter((game) => game !== undefined);
   }
 
   private isRunning(code: string): boolean {
@@ -131,7 +173,21 @@ export class Registry extends DurableObject<Env> {
         kind,
         now + lockoutSeconds * 1000,
       );
-      this.sql.exec('DELETE FROM attempts WHERE address = ? AND kind = ?', address, kind);
+      this.forgetAttempts(address, kind);
     }
   }
+
+  private forgetAttempts(address: string, kind: LimitKind): void {
+    this.sql.exec('DELETE FROM attempts WHERE address = ? AND kind = ?', address, kind);
+  }
+}
+
+/**
+ * Whether two secrets are the same, taking as long whatever they hold, so the time an answer
+ * takes gives nothing away. Both are hashed first, as the comparison needs equal lengths.
+ */
+async function sameSecret(given: string, secret: string): Promise<boolean> {
+  const hash = (text: string) => crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  const [a, b] = await Promise.all([hash(given), hash(secret)]);
+  return crypto.subtle.timingSafeEqual(a, b);
 }

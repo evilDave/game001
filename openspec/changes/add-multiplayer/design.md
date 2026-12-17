@@ -215,9 +215,16 @@ page's per-host rows are worked out from these when asked for, not stored.
 ### 11. The admin page
 
 A plain page at `/admin`, part of the same deployment, written in vanilla TypeScript. It asks for
-the password, keeps it for the browser session only, and sends it with every request. The
-password is a secret set on the host, never in the repository. The page polls for the list of
-games every few seconds.
+the password, keeps it for the browser session only, and sends it with every request (as an
+`Authorization: Bearer` header). The password is a secret set on the host, never in the
+repository; for local development it goes in `.dev.vars`, which git ignores. The page polls for the
+list of games every few seconds.
+
+The server compares passwords in constant time. A request without the right password gets an
+empty refusal that reveals nothing. Wrong passwords count per address; past the limit
+(`server/config.ts`) the address is locked out, and even the right password is refused until the
+lockout ends. The right password clears the address's count, so the owner's occasional typo does
+not add up to a lockout.
 
 ### 12. Local development and deployment
 
@@ -244,17 +251,17 @@ the game and the server must agree on (the longest name, the words in a code) si
 A starting layout, so work on different parts fits together. It may change as building shows
 what works; if it does, update this section in the same commit.
 
-| Path                        | What                                                                                                                                                                                                                                   |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `shared/`                   | Code used by both the game and the server: the message types, protocol version and shared rules. No browser or Cloudflare APIs. The round's own messages, which the server only forwards, are typed by the game in `src/multiplayer/`. |
-| `server/`                   | The Cloudflare Worker: entry point, per-game object, registry object (history, blocks, switch, limits), admin API.                                                                                                                     |
-| `server/config.ts`          | The server's settings (decision 13).                                                                                                                                                                                                   |
-| `server/words.ts`           | The EFF short word list, as data.                                                                                                                                                                                                      |
-| `wrangler.jsonc`            | Cloudflare's settings for the Worker, its objects, and serving `dist/` as the game's files.                                                                                                                                            |
-| `src/net/`                  | The game's side of the connection: the transport interface and its WebSocket implementation (decision 2).                                                                                                                              |
-| `src/multiplayer/`          | Multiplayer game code: session (start, join, notices), other players' figures, round rules (decision 5; the round-rules interface itself and single-player's rules are in `src/roundRules.ts`).                                        |
-| `src/config/multiplayer.ts` | The game's multiplayer settings and texts (decision 13).                                                                                                                                                                               |
-| `admin.html`, `src/admin/`  | The admin page, built by Vite as a second page beside `index.html` and served at `/admin`.                                                                                                                                             |
+| Path                        | What                                                                                                                                                                                                                                                                                                  |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `shared/`                   | Code used by both the game and the server: the message types, protocol version and shared rules, and the admin page's requests and answers (`shared/admin.ts`). No browser or Cloudflare APIs. The round's own messages, which the server only forwards, are typed by the game in `src/multiplayer/`. |
+| `server/`                   | The Cloudflare Worker: entry point, per-game object, registry object (history, blocks, switch, limits), admin API.                                                                                                                                                                                    |
+| `server/config.ts`          | The server's settings (decision 13).                                                                                                                                                                                                                                                                  |
+| `server/words.ts`           | The EFF short word list, as data.                                                                                                                                                                                                                                                                     |
+| `wrangler.jsonc`            | Cloudflare's settings for the Worker, its objects, and serving `dist/` as the game's files.                                                                                                                                                                                                           |
+| `src/net/`                  | The game's side of the connection: the transport interface and its WebSocket implementation (decision 2).                                                                                                                                                                                             |
+| `src/multiplayer/`          | Multiplayer game code: session (start, join, notices), other players' figures, round rules (decision 5; the round-rules interface itself and single-player's rules are in `src/roundRules.ts`).                                                                                                       |
+| `src/config/multiplayer.ts` | The game's multiplayer settings and texts (decision 13).                                                                                                                                                                                                                                              |
+| `admin.html`, `src/admin/`  | The admin page, built by Vite as a second page beside `index.html` and served at `/admin`.                                                                                                                                                                                                            |
 
 The host's rule-deciding module in `src/multiplayer/` has no rendering in it, so it can move to
 the server later (decision 2).
