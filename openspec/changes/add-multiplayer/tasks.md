@@ -148,11 +148,13 @@ last.
 
 ## 8. Deployment
 
-- [ ] 8.1 With the owner: create the Cloudflare account, the deploy token and the admin password,
+- [x] 8.1 With the owner: create the Cloudflare account, the deploy token and the admin password,
       and store the token and account id as GitHub repository secrets; verify the secrets exist
 - [ ] 8.2 Add the manually triggered GitHub Actions workflow that runs the checks, builds and
       deploys the latest `main`, leaving the GitHub Pages workflow untouched; verify a manual run
-      succeeds and the game loads at the Cloudflare address
+      succeeds and the game loads at the Cloudflare address. Straight after the first deploy, the
+      owner sets the admin password (`npx wrangler secret put ADMIN_PASSWORD`, design.md decision
+      12); verify `npx wrangler secret list` shows it and the admin page accepts it
 - [ ] 8.3 Describe deploying and rolling back in README.md; verify the described steps match the
       workflow
 

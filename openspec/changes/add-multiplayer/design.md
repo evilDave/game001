@@ -256,6 +256,17 @@ and the others see them leave. A removed host is told they were removed; the gue
 - **Deploy:** a GitHub Actions workflow started by hand ("Run workflow") runs the usual checks,
   builds, and deploys the latest `main`. It needs two repository secrets (the host's deploy token
   and account id).
+- **Secrets, agreed with the owner on 17 December 2026:**
+  - The repository secrets are `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, the names
+    Cloudflare's own tools read from the environment. That is also why `wrangler.jsonc` has no
+    `account_id`.
+  - The token is made from Cloudflare's "Edit Cloudflare Workers" template, as its GitHub
+    Actions guide documents, limited to the one account. It grants more than the game needs (KV,
+    R2, routes); the owner chose the documented setup over a trimmed one that might miss a
+    permission.
+  - The admin password is a Worker secret (`npx wrangler secret put ADMIN_PASSWORD`), not a
+    repository secret. It is set straight after the first deploy, once the Worker exists, so
+    no empty Worker is made to hold it. Until it is set, the admin page refuses every password.
 - **New dev dependencies, confirmed by the owner:** `wrangler` (Cloudflare's deploy and local
   tool) and `@cloudflare/workers-types` (type definitions). No new runtime library.
 
