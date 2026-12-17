@@ -4,6 +4,7 @@ import {
   type AdminBlocked,
   type AdminGame,
   type AdminGames,
+  type AdminHistory,
   type AdminNewGames,
   type AdminPlayer,
   type AdminRemove,
@@ -11,6 +12,8 @@ import {
 } from '../../shared/admin';
 import { ADMIN_CONFIG } from '../config/admin';
 import { adminRequest, type AdminAnswer } from './api';
+import { address, paragraph, table, when } from './dom';
+import { HistoryView } from './history';
 
 /**
  * The admin page: asks for the password, then shows the running games, fetched again every few
@@ -34,6 +37,7 @@ const dashboard = element('dashboard');
 const gamesList = element('games');
 const blockedList = element('blocked');
 const newGamesSection = element('new-games');
+const historyView = new HistoryView(element('history'));
 
 document.title = texts.title;
 element('title').textContent = texts.title;
@@ -42,6 +46,7 @@ element('sign-in-button').textContent = texts.signIn;
 signOutButton.textContent = texts.signOut;
 element('games-heading').textContent = texts.runningGames;
 element('blocked-heading').textContent = texts.blockedAddresses;
+element('history-heading').textContent = texts.history.heading;
 
 let password = sessionStorage.getItem(ADMIN_CONFIG.passwordStorageKey) ?? '';
 let refreshTimer: number | undefined;
@@ -49,6 +54,8 @@ let refreshTimer: number | undefined;
 let shownGames: AdminGame[] = [];
 let shownBlocked: AdminBlocked[] = [];
 let shownNewGamesOn = true;
+/** When the history was last fetched, milliseconds since 1970; 0 for never. */
+let historyFetchedAt = 0;
 /** The Stop or Remove button clicked once and waiting for its second click, by its key. */
 let armed: string | undefined;
 let disarmTimer: number | undefined;
@@ -67,14 +74,17 @@ signOutButton.addEventListener('click', () => signOut(''));
 
 // Nothing to see in a hidden tab: fetch again on coming back, not in the meantime.
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && password) void refresh(false);
+  if (!document.hidden && password) void refresh(false, true);
 });
 
 if (password) void refresh(false);
 else signOut('');
 
-/** Fetch the running games and show them; `signingIn` if the password has just been typed. */
-async function refresh(signingIn: boolean): Promise<void> {
+/**
+ * Fetch the running games and show them, and the history too if it is due or `historyNow`.
+ * `signingIn` if the password has just been typed.
+ */
+async function refresh(signingIn: boolean, historyNow = false): Promise<void> {
   clearTimeout(refreshTimer);
   const answer: AdminAnswer<AdminGames> = await adminRequest(ADMIN_ROUTES.games, password);
   if (!answer.ok) {
@@ -99,6 +109,16 @@ async function refresh(signingIn: boolean): Promise<void> {
   const updated = `${texts.updatedAt} ${new Date().toLocaleTimeString()}`;
   status.textContent = notice ? `${notice} ${updated}` : updated;
   scheduleRefresh();
+  const due = Date.now() - historyFetchedAt >= ADMIN_CONFIG.historyRefreshSeconds * 1000;
+  if (historyNow || due) await refreshHistory();
+}
+
+async function refreshHistory(): Promise<void> {
+  const answer = await adminRequest<AdminHistory>(ADMIN_ROUTES.history, password);
+  // A refused password or an unreachable server is dealt with by the next refresh.
+  if (!answer.ok || !password) return;
+  historyFetchedAt = Date.now();
+  historyView.show(answer.value.games);
 }
 
 function scheduleRefresh(): void {
@@ -115,6 +135,8 @@ function signOut(message: string): void {
   sessionStorage.removeItem(ADMIN_CONFIG.passwordStorageKey);
   shownGames = [];
   shownBlocked = [];
+  historyFetchedAt = 0;
+  historyView.clear();
   armed = undefined;
   notice = '';
   gamesList.replaceChildren();
@@ -282,45 +304,5 @@ async function act(
   else if (answer.why === 'not-found') notice = texts.alreadyGone;
   else if (answer.why === 'unreachable') notice = texts.unreachable;
   // A refused password is dealt with by the refresh.
-  await refresh(false);
-}
-
-/** A table cell's content: plain text, or an element. */
-type Cell = string | HTMLElement;
-
-function table(columns: readonly string[], rows: Cell[][]): HTMLTableElement {
-  const result = document.createElement('table');
-  const head = result.createTHead().insertRow();
-  for (const column of columns) {
-    const th = document.createElement('th');
-    th.textContent = column;
-    head.append(th);
-  }
-  const body = result.createTBody();
-  for (const row of rows) {
-    const tr = body.insertRow();
-    for (const cell of row) tr.insertCell().append(cell);
-  }
-  return result;
-}
-
-function paragraph(text: string, className: string): HTMLParagraphElement {
-  const p = document.createElement('p');
-  p.className = className;
-  p.textContent = text;
-  return p;
-}
-
-function address(value: string): HTMLElement {
-  const span = document.createElement('span');
-  span.className = 'address';
-  span.textContent = value;
-  return span;
-}
-
-/** A moment, in the admin's own time zone: the time today, or the date and time before today. */
-function when(at: number): string {
-  const date = new Date(at);
-  const today = new Date().toDateString() === date.toDateString();
-  return today ? date.toLocaleTimeString() : date.toLocaleString();
+  await refresh(false, true);
 }

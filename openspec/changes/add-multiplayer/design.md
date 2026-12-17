@@ -207,8 +207,10 @@ and can still take new players.
 
 The history is three small tables in the registry object's storage: games (start, end, host's
 name, address and browser identifier, peak players), events (accepted, refused, left, removed,
-with name, address and time) and rounds (result, time, who escaped, who was abandoned). The admin
-page's per-host rows are worked out from these when asked for, not stored.
+with name, address and time) and rounds (result, time, who escaped, who was abandoned). The admin page's per-host rows are worked out from these when asked for, not stored: the page
+fetches the history (every 30 seconds while open, configurable) and gathers it by host itself.
+"Players hosted" counts the guests let in to a host's games; a host's row shows the name they
+used last, and any others they have used.
 
 - **Recognising a host:** each browser makes a random identifier the first time it uses
   multiplayer and keeps it in the browser. Grouping by name alone would merge two people called

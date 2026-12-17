@@ -137,7 +137,7 @@ last.
 - [x] 7.6 Record the history on the server: games, players accepted, refused, left and removed,
       and each round's result as reported by the host, with the host's browser identifier; verify
       a two-round local game produces the expected rows
-- [ ] 7.7 Show the history on the admin page grouped by host, with the counts, sorting, and a
+- [x] 7.7 Show the history on the admin page grouped by host, with the counts, sorting, and a
       host's games, comings and goings and results on opening a row; verify with two hosts and
       several games
 - [ ] 7.8 Keep the per-day counts with no personal details, and add the daily clean-up that

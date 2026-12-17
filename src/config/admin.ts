@@ -11,6 +11,11 @@ export const ADMIN_CONFIG = {
    */
   passwordStorageKey: 'game001.admin.password',
   /**
+   * How often the history is fetched again while the page is open, seconds. Less often than the
+   * running games: it holds days of games, and changes only as games start and end.
+   */
+  historyRefreshSeconds: 30,
+  /**
    * Stopping a game, removing a player, blocking or unblocking an address, and switching new games
    * on or off take a second click on the same button within this
    * time, so a stray click does nothing, seconds.
@@ -63,5 +68,45 @@ export const ADMIN_CONFIG = {
     unblocked: 'Unblocked',
     /** When the game or player had already gone by the time the action arrived. */
     alreadyGone: 'Already gone.',
+    history: {
+      heading: 'History by host',
+      empty: 'No games in the history.',
+      hint: 'Click a heading to sort by it, and a host to see their games.',
+      /** Column headings, in order; each sorts the hosts. */
+      columns: {
+        name: 'Host',
+        address: 'Address',
+        games: 'Games',
+        rounds: 'Rounds',
+        won: 'Won',
+        abandoned: 'Abandoned',
+        players: 'Players hosted',
+        lastPlayed: 'Last played',
+      },
+      /** Other names the same host has used, after their latest. */
+      alsoCalled: 'also {names}',
+      /** A game in an opened host's list. */
+      game: '{code}, started {started}',
+      running: 'Still running',
+      lasted: 'Lasted {time}',
+      peak: 'most players at once: {players}',
+      /** A game's host, before their name and address. */
+      host: 'Host',
+      /** What happened to a player, before their name. */
+      events: { accepted: 'Joined', refused: 'Refused', left: 'Left', removed: 'Removed' },
+      /** Why a player was refused (a Refusal); any other reason is shown as it is. */
+      refusals: {
+        'host-said-no': 'the host said no',
+        full: 'the game was full',
+        'name-taken': 'name taken',
+        blocked: 'blocked',
+      } as Record<string, string>,
+      noRounds: 'No rounds.',
+      round: 'Round {number}:',
+      playing: 'being played',
+      notFinished: 'not finished',
+      won: 'won, everyone out in {time}',
+      abandoned: '{names} abandoned, {escaped} of {players} out, after {time}',
+    },
   },
 };
