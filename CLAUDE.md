@@ -37,17 +37,13 @@ bypass them with `--no-verify`.
 
 ## Current work: multiplayer
 
-Multiplayer is planned and agreed with the owner, and is being built. The plan is the OpenSpec
-change [openspec/changes/add-multiplayer](openspec/changes/add-multiplayer/): `proposal.md` (what
-and why), `specs/` (requirements with scenarios), `design.md` (how, and why), `tasks.md` (the
-work, in order, with progress as ticked boxes).
+Multiplayer is built and deployed. Its plan is archived in
+[openspec/changes/archive/2026-12-18-add-multiplayer](openspec/changes/archive/2026-12-18-add-multiplayer/), and its requirements are now the agreed specs in `openspec/specs/`
+(`multiplayer-session`, `multiplayer-round`, `game-server-admin`).
 
-- To continue it, use the `openspec-apply-change` skill on `add-multiplayer`. Start at the first
-  unticked task, unless the owner names another.
-- The feature as planned is confirmed: build its tasks without asking again. Anything the plan
-  does not cover, or that would change it, is a new decision: ask first, as above.
-- Task 8.1 needs the owner (a Cloudflare account and secrets). Everything before group 8 runs
-  locally.
+Next is coming back after a reload or a dropped connection: the OpenSpec change
+[openspec/changes/add-rejoining](openspec/changes/add-rejoining/). It is waiting for the owner's
+review: do not build it until the owner has agreed the plan.
 
 ### Workflow
 

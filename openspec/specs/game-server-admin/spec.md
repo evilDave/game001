@@ -1,0 +1,170 @@
+# game-server-admin Specification
+
+## Purpose
+
+Gives the game's owner a private page to watch and control the game server: what games are
+running, who is in them, who to remove or block, and how much the game is being played.
+
+## Requirements
+
+### Requirement: Admin access is protected
+
+The admin page and every admin action SHALL require the admin password. The password SHALL be
+held only as a secret: on the server, and in the deploy's encrypted secrets, never in the
+repository's files or in the game's files. Wrong
+passwords SHALL be rate-limited per network address.
+
+#### Scenario: No password
+
+- **WHEN** someone opens the admin page or calls an admin action without the right password
+- **THEN** they see no games, names, addresses or log entries, and the action does nothing
+
+#### Scenario: Password guessing
+
+- **WHEN** one address sends more wrong passwords than the limit allows within the set time
+- **THEN** further tries from that address are refused for a while
+
+### Requirement: See running games
+
+The admin page SHALL list every running game with its invite code, when it started, and each
+player's name, network address, role (host or guest) and time of joining. It SHALL also show
+players waiting for a host's answer.
+
+#### Scenario: Two games running
+
+- **WHEN** the admin opens the page while two games are running
+- **THEN** both games are listed with their players' names and addresses
+
+#### Scenario: List refreshes
+
+- **WHEN** a player joins a game while the admin page is open
+- **THEN** the player appears in the list within a few seconds, or when the admin refreshes
+
+### Requirement: Stop a game
+
+The admin SHALL be able to stop any running game. Every player in it is told the game was
+stopped, and its code stops working.
+
+#### Scenario: Admin stops a game
+
+- **WHEN** the admin stops a game
+- **THEN** all its players see a screen saying the game was stopped
+- **AND** the game no longer appears in the list
+
+### Requirement: Remove a player
+
+The admin SHALL be able to remove one player from a game. A removed guest leaves as if they had
+disconnected, and is told they were removed. Removing the host ends the game.
+
+#### Scenario: Admin removes a guest
+
+- **WHEN** the admin removes a guest
+- **THEN** that guest sees that they were removed from the game
+- **AND** the others carry on and see that the guest left
+
+### Requirement: Block an address
+
+The admin SHALL be able to block a network address, and to unblock it. A blocked address cannot
+start a game or ask to join one, and any player connected from it is removed. The block list
+SHALL be kept until the admin changes it.
+
+#### Scenario: Blocked player tries again
+
+- **WHEN** someone at a blocked address tries to start or join a game
+- **THEN** they are refused with a message that they cannot play from this connection
+- **AND** no host is asked about them
+
+#### Scenario: Unblock
+
+- **WHEN** the admin unblocks an address
+- **THEN** players at that address can start and join games again
+
+### Requirement: Stop new games
+
+The admin SHALL be able to switch off the starting of new games, and switch it back on. Games
+already running are not affected.
+
+#### Scenario: Switched off
+
+- **WHEN** the admin switches new games off
+- **THEN** running games carry on, and anyone trying to start one is told new games are not being
+  started right now
+
+### Requirement: Game history
+
+The server SHALL keep a history of every game started: when, the host's name and address, how
+long it lasted, the most players it had, each player who was accepted, refused, left or was
+removed (with name, address and time), and how each round ended (everyone escaped and the time,
+or who was abandoned and the score, or not finished). The host's browser SHALL tell the server
+when each round starts, so that a round still going when the game ends is recorded as not
+finished.
+
+#### Scenario: A finished game
+
+- **WHEN** a host starts a game, two guests join, one leaves, and the round ends with everyone
+  out
+- **THEN** the game's history shows its start time and length, the three players, the times the
+  guests joined and the one left, and that the round was won, with its time
+
+#### Scenario: A game with several rounds
+
+- **WHEN** a host plays two rounds in one game, the first won and the second ending with a player
+  abandoned
+- **THEN** the game's history lists both rounds with their own results
+
+#### Scenario: A round cut short
+
+- **WHEN** the host leaves, is removed, or the admin stops the game while a round is being played
+- **THEN** the game's history lists that round as not finished
+
+### Requirement: History is grouped by host
+
+The admin page SHALL show the history grouped by host, one row per host with their name, games
+started, rounds played, rounds won, rounds ending in abandonment, players hosted and when they
+last played. The rows SHALL be sortable by any of these. Opening a host SHALL list their games
+and each game's players, comings and goings, and results. A host is recognised by a random
+identifier kept in their browser, so a host who changes their name stays one row.
+
+#### Scenario: One host, several games
+
+- **WHEN** the same host has started three games in the last week
+- **THEN** the admin page shows one row for them with a games count of 3
+- **AND** opening the row lists the three games with their players and results
+
+#### Scenario: Sort by games started
+
+- **WHEN** the admin sorts the hosts by games started
+- **THEN** the host who started the most games is first
+
+#### Scenario: Two hosts with the same name
+
+- **WHEN** two different people, each calling themselves "Sam", host games from their own
+  browsers
+- **THEN** the admin page shows two rows, told apart by their addresses
+
+### Requirement: History is kept for seven days
+
+A game's history, with its names and addresses, SHALL be erased seven days after the game ended
+(configurable). Network addresses SHALL otherwise be shown only for players in running games.
+Addresses on the block list SHALL be kept until unblocked.
+
+#### Scenario: Old game
+
+- **WHEN** a game ended more than seven days ago
+- **THEN** it no longer appears in the history, and its host's counts no longer include it
+
+#### Scenario: Blocked address stays
+
+- **WHEN** an address has been on the block list for longer than seven days
+- **THEN** it is still on the block list and still blocked
+
+### Requirement: Long-term counts hold no personal details
+
+The server SHALL keep, without limit of time, a count per day of games started, rounds played and
+players who joined, holding no names, addresses or identifiers. The admin page SHALL show these
+counts.
+
+#### Scenario: Looking back a month
+
+- **WHEN** the admin looks at a day a month ago on which four games were started
+- **THEN** the page shows 4 games for that day, and no names or addresses from it

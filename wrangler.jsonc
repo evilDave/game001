@@ -1,5 +1,5 @@
 // Cloudflare's settings for the game server (a Worker) and for serving the built game's files.
-// See openspec/changes/add-multiplayer/design.md, decisions 9 and 12.
+// See openspec/changes/archive/2026-12-18-add-multiplayer/design.md, decisions 9 and 12.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "game001",
