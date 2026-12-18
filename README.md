@@ -28,13 +28,26 @@ npm start      # or: npm run dev
 
 Multiplayer needs the game server, a [Cloudflare Worker](https://developers.cloudflare.com/workers/)
 in [server/](server/), with its settings in [wrangler.jsonc](wrangler.jsonc). `npm start` runs it
-for you: Vite starts Cloudflare's local tool (`wrangler dev`, on port 8787) beside the game, and
-forwards every request under `/api/` to it, so the game and the server share one address. Its
-output appears in the same terminal, and stopping `npm start` stops both. No Cloudflare account
-is needed to work locally.
+for you: Vite starts Cloudflare's local tool (`wrangler dev`) beside the game, and forwards every
+request under `/api/` to it, so the game and the server share one address. Its output appears in
+the same terminal, and stopping `npm start` stops both. No Cloudflare account is needed to work
+locally.
 
-To check the server is up, open <http://localhost:5173/api/health> (or whichever port Vite
-reports); it answers `{"ok":true}`.
+**Ports.** Several checkouts of the repo (the main one and git worktrees beside it) can each run
+`npm start` at once, each with its own game and its own game server. Each checkout takes a block of
+ports: block 0 is the game on 5173 and the game server on 8787, and each further block adds 10 to
+both. `npm start` takes the first block that is free, preferring the one the checkout used last
+(remembered in `.dev-ports.json`, which git ignores), and prints one line with the checkout's
+addresses:
+
+```text
+This checkout's ports (block 1): game http://localhost:5183/ · admin http://localhost:5183/admin · game server http://localhost:5183/api/health (wrangler dev on 8797)
+```
+
+The base ports, the step and the number of blocks are in [tools/devPorts.ts](tools/devPorts.ts).
+
+To check the server is up, open the game server address from that line (block 0:
+<http://localhost:5173/api/health>); it answers `{"ok":true}`.
 
 To try a game with several players, open the game in two or more browser windows on the same
 machine. Single-player works without the server.
@@ -42,7 +55,7 @@ machine. Single-player works without the server.
 ## The admin page
 
 The owner watches and controls the game server from the admin page at `/admin` (locally
-<http://localhost:5173/admin>, or whichever port Vite reports). It is part of the same build as
+<http://localhost:5173/admin>, or the admin address `npm start` prints). It is part of the same build as
 the game ([admin.html](admin.html), code in [src/admin/](src/admin/), settings and texts in
 [src/config/admin.ts](src/config/admin.ts)).
 

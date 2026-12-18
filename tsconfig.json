@@ -12,7 +12,9 @@
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
-    "noEmit": true
+    "noEmit": true,
+    // vite.config.ts imports tools/devPorts.ts with its extension, as Vite asks of config imports.
+    "allowImportingTsExtensions": true
   },
-  "include": ["src", "shared", "vite.config.ts"]
+  "include": ["src", "shared", "tools", "vite.config.ts"]
 }

@@ -9,3 +9,5 @@ dist
 # Cloudflare's local tool: its working files, and local secrets for the game server.
 .wrangler
 .dev.vars
+# The ports npm start used last in this checkout (tools/devPorts.ts).
+.dev-ports.json
