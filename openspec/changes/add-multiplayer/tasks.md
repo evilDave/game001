@@ -155,7 +155,7 @@ last.
       succeeds and the game loads at the Cloudflare address. Straight after the first deploy, the
       owner sets the admin password (`npx wrangler secret put ADMIN_PASSWORD`, design.md decision
       12); verify `npx wrangler secret list` shows it and the admin page accepts it
-- [ ] 8.3 Describe deploying and rolling back in README.md; verify the described steps match the
+- [x] 8.3 Describe deploying and rolling back in README.md; verify the described steps match the
       workflow
 
 ## 9. Whole-game check

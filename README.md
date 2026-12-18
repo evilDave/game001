@@ -93,10 +93,55 @@ all; unblock it from the page.
 
 ## Deployment
 
+The game is deployed to two places. They do not depend on each other.
+
+### GitHub Pages (single-player)
+
 Every push to `main` runs lint, the formatting check, the typecheck and the build in GitHub
 Actions ([.github/workflows/deploy.yml](.github/workflows/deploy.yml)), then deploys the build to
 GitHub Pages at <https://evildave.github.io/game001/>. If any check fails, the live site is left as
-it was. A deploy can also be started by hand from the repository's Actions tab.
+it was. A deploy can also be started by hand from the repository's Actions tab. This site has no
+game server, so multiplayer there says it is not available.
+
+### Cloudflare (with multiplayer)
+
+The game, its server and the admin page are deployed together to Cloudflare at
+<https://game001.davidkclark.workers.dev>. This deploy only happens when started by hand:
+
+1. Push the commits to `main`.
+2. On GitHub, open **Actions → Deploy to Cloudflare → Run workflow**, and run it.
+
+The workflow ([.github/workflows/deploy-cloudflare.yml](.github/workflows/deploy-cloudflare.yml))
+always deploys the latest `main`, whichever branch it is started from. It runs lint, the
+formatting check and the build (which runs the typecheck). If all of them pass, it runs
+`npx wrangler deploy`, which uploads a new version and makes it live. If any check fails, the live
+site is left as it was. Only one deploy runs at a time; a second one waits. The workflow uses the
+repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+
+To check a deploy, open <https://game001.davidkclark.workers.dev/api/health>. It should answer
+`{"ok":true,...}`.
+
+The admin password is a secret on the Worker, not in GitHub. Set it or change it from your own
+machine. The first time, run `npx wrangler login`. Then run:
+
+```sh
+npx wrangler secret put ADMIN_PASSWORD   # asks for the password
+npx wrangler secret list                 # should list ADMIN_PASSWORD
+```
+
+**Rolling back.** Cloudflare keeps the last 100 versions. To switch back to an earlier one, use
+either of these:
+
+- **Dashboard:** Workers & Pages → game001 → Deployments. Open the **⋯** menu on the version you
+  want and choose **Rollback**.
+- **Command line:** `npx wrangler deployments list` shows the versions. Run
+  `npx wrangler rollback <version-id>` to switch to one.
+
+A rollback does not change `main`, so the next run of the workflow will deploy the newer code
+again. To undo a change for good, revert it on `main`, push, and run the workflow. Cloudflare
+refuses to roll back past a change to the server's storage classes (a new `migrations` entry in
+[wrangler.jsonc](wrangler.jsonc)). After a rollback, run `npx wrangler secret list` to check
+that the admin password is still listed. If it is not, set it again.
 
 ## Credits
 
