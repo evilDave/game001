@@ -117,6 +117,14 @@ let roundOver = false;
 let started = false;
 /** True while the player is being pulled into the light and its tune is playing. */
 let escaping = false;
+/**
+ * Release the mouse if it is captured. iPhone and iPad browsers cannot capture the mouse and have
+ * no pointer lock functions at all, so calling them there would throw, and a throw inside the
+ * render loop stops it for good (the screen freezes).
+ */
+function releaseMouse() {
+  document.exitPointerLock?.();
+}
 const hud = new Hud(() => round.interact());
 const minimap = new Minimap(player, camera);
 /**
@@ -135,7 +143,7 @@ function endRound(text: string, detail?: string, multiplayer = false) {
   mpEndChoice.hidden = !multiplayer || !host;
   mpEndWait.hidden = !multiplayer || host;
   endScreen.hidden = false;
-  document.exitPointerLock();
+  releaseMouse();
   leaveTouchPlay();
 }
 const round = new EscapeRound(
@@ -170,7 +178,7 @@ const round = new EscapeRound(
       }
       outScreen.show(true);
       updateOutScreen();
-      document.exitPointerLock();
+      releaseMouse();
       leaveTouchPlay();
       return;
     }
@@ -257,7 +265,7 @@ const lobby = new Lobby({
     otherPlayers.clear();
     bumps.clear();
     roundOver = true;
-    document.exitPointerLock();
+    releaseMouse();
     leaveTouchPlay();
   },
   backToStart: () => {
@@ -400,7 +408,8 @@ function enterGame() {
     }
     player.setTouchActive(true);
   } else {
-    void canvas.requestPointerLock();
+    // Not on iPhones and iPads, which cannot capture the mouse (see releaseMouse).
+    void canvas.requestPointerLock?.();
   }
   hum.start();
   refresh();
