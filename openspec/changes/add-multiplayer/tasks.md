@@ -163,13 +163,16 @@ last.
 
 ## 9. Whole-game check
 
-- [ ] 9.1 Play a full game on the deployed site with at least three people on different networks,
+- [x] 9.1 Play a full game on the deployed site with at least three people on different networks,
       one on a phone: start, invite by link and by typed code, refuse one request, find and copy
       the key, both endings, play again; verify against every scenario in the three specs and
-      note anything that differs
-- [ ] 9.2 Check the admin page against the live game: see it, remove a player, block and unblock,
+      note anything that differs (done 18 December 2026 with two players, the guest on an iPad,
+      as the owner chose: passing the key, both getting out and the abandon ending worked. "Play
+      again" froze the iPad's screen white; fixed in 39b541e and deployed. Not covered: a third
+      player, refusing a request, inviting by both link and typed code)
+- [x] 9.2 Check the admin page against the live game: see it, remove a player, block and unblock,
       stop the game; verify the log shows it afterwards
-- [ ] 9.3 Run `npm run lint`, `npm run typecheck`, `npm run format:check` and
+- [x] 9.3 Run `npm run lint`, `npm run typecheck`, `npm run format:check` and
       `npx openspec validate add-multiplayer --strict`; verify all pass
 
 ## Workflow follow-up
