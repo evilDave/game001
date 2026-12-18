@@ -111,6 +111,13 @@ all; unblock it from the page.
 
 The game is deployed to two places. They do not depend on each other.
 
+### Checks on pull requests
+
+Every pull request to `main` runs the same checks as the deploys, in GitHub Actions
+([.github/workflows/checks.yml](.github/workflows/checks.yml)): lint, the formatting check, the
+typecheck and the build. The result shows on the PR before it is merged. It deploys nothing and
+uses no secrets. A new push to the PR cancels the checks still running on the older commit.
+
 ### GitHub Pages (single-player)
 
 Every push to `main` runs lint, the formatting check, the typecheck and the build in GitHub
