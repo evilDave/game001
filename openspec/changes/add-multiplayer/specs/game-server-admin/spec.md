@@ -10,7 +10,8 @@ running, who is in them, who to remove or block, and how much the game is being 
 ### Requirement: Admin access is protected
 
 The admin page and every admin action SHALL require the admin password. The password SHALL be
-held only as a secret on the server, never in the repository or in the game's files. Wrong
+held only as a secret: on the server, and in the deploy's encrypted secrets, never in the
+repository's files or in the game's files. Wrong
 passwords SHALL be rate-limited per network address.
 
 #### Scenario: No password

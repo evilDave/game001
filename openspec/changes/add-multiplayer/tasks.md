@@ -152,9 +152,10 @@ last.
       and store the token and account id as GitHub repository secrets; verify the secrets exist
 - [ ] 8.2 Add the manually triggered GitHub Actions workflow that runs the checks, builds and
       deploys the latest `main`, leaving the GitHub Pages workflow untouched; verify a manual run
-      succeeds and the game loads at the Cloudflare address. Straight after the first deploy, the
-      owner sets the admin password (`npx wrangler secret put ADMIN_PASSWORD`, design.md decision
-      12); verify `npx wrangler secret list` shows it and the admin page accepts it
+      succeeds and the game loads at the Cloudflare address. The owner adds the admin password as
+      the `ADMIN_PASSWORD` repository secret, which the workflow sends with each deploy (design.md
+      decision 12); verify a run without it stops before deploying, and after a run with it
+      `npx wrangler secret list` shows it and the admin page accepts it
 - [x] 8.3 Describe deploying and rolling back in README.md; verify the described steps match the
       workflow
 

@@ -57,8 +57,8 @@ ADMIN_PASSWORD=any-long-random-text
 `wrangler dev` reads the file when it starts, so restart `npm start` after creating or changing
 it. Without the password the server answers nothing at all; after 5 wrong passwords in 15 minutes
 an address is locked out for an hour (the limits are in [server/config.ts](server/config.ts)). The
-page keeps the password only until its tab is closed. On Cloudflare the password is set with
-`npx wrangler secret put ADMIN_PASSWORD`.
+page keeps the password only until its tab is closed. On Cloudflare the password comes from the
+`ADMIN_PASSWORD` repository secret, sent with each deploy (see [Deployment](#deployment)).
 
 **What it shows**, refreshed every few seconds:
 
@@ -114,20 +114,24 @@ The game, its server and the admin page are deployed together to Cloudflare at
 The workflow ([.github/workflows/deploy-cloudflare.yml](.github/workflows/deploy-cloudflare.yml))
 always deploys the latest `main`, whichever branch it is started from. It runs lint, the
 formatting check and the build (which runs the typecheck). If all of them pass, it runs
-`npx wrangler deploy`, which uploads a new version and makes it live. If any check fails, the live
-site is left as it was. Only one deploy runs at a time; a second one waits. The workflow uses the
-repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+`npx wrangler deploy`, which uploads a new version, with the admin password, and makes it live.
+If any check fails, the live site is left as it was. Only one deploy runs at a time; a second one
+waits. The workflow uses three repository secrets: `CLOUDFLARE_API_TOKEN`,
+`CLOUDFLARE_ACCOUNT_ID` and `ADMIN_PASSWORD`. If `ADMIN_PASSWORD` is missing, it stops before
+building.
 
 To check a deploy, open <https://game001.davidkclark.workers.dev/api/health>. It should answer
 `{"ok":true,...}`.
 
-The admin password is a secret on the Worker, not in GitHub. Set it or change it from your own
-machine. The first time, run `npx wrangler login`. Then run:
+The admin password is kept as the `ADMIN_PASSWORD` repository secret. To set it or change it, run
+the command below (it asks for the password), then run the workflow:
 
 ```sh
-npx wrangler secret put ADMIN_PASSWORD   # asks for the password
-npx wrangler secret list                 # should list ADMIN_PASSWORD
+gh secret set ADMIN_PASSWORD
 ```
+
+GitHub never shows a secret back, so keep the password somewhere else too, such as a password
+manager.
 
 **Rolling back.** Cloudflare keeps the last 100 versions. To switch back to an earlier one, use
 either of these:
@@ -140,8 +144,9 @@ either of these:
 A rollback does not change `main`, so the next run of the workflow will deploy the newer code
 again. To undo a change for good, revert it on `main`, push, and run the workflow. Cloudflare
 refuses to roll back past a change to the server's storage classes (a new `migrations` entry in
-[wrangler.jsonc](wrangler.jsonc)). After a rollback, run `npx wrangler secret list` to check
-that the admin password is still listed. If it is not, set it again.
+[wrangler.jsonc](wrangler.jsonc)). Every version deployed by the workflow carries the admin
+password, so a rollback keeps it. The exception is a version from before the password was added
+(18 December 2026). After rolling back to one of those, run the workflow again.
 
 ## Credits
 

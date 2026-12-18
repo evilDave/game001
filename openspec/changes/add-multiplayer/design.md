@@ -264,9 +264,17 @@ and the others see them leave. A removed host is told they were removed; the gue
     Actions guide documents, limited to the one account. It grants more than the game needs (KV,
     R2, routes); the owner chose the documented setup over a trimmed one that might miss a
     permission.
-  - The admin password is a Worker secret (`npx wrangler secret put ADMIN_PASSWORD`), not a
-    repository secret. It is set straight after the first deploy, once the Worker exists, so
-    no empty Worker is made to hold it. Until it is set, the admin page refuses every password.
+  - The admin password is a third repository secret, `ADMIN_PASSWORD`, which the workflow sends
+    to Cloudflare with every deploy as a Worker secret (`wrangler deploy --secrets-file`, through
+    a JSON file in the runner's temporary folder, readable only by the runner and deleted
+    straight after). The workflow stops before building if the secret is missing, so no deploy
+    goes out without it. Changed by the owner on 18 December 2026, before the password was ever
+    set; it had been a Worker secret set by hand with `npx wrangler secret put`. Why: it keeps
+    no broad Cloudflare login on the owner's machine (`wrangler login`); every version carries
+    the password, so a recreated Worker or a rollback still has it; and it is no less safe,
+    since anyone who can change the workflow can already use the deploy token to put up a
+    Worker without the password check. The cost: changing the password takes a workflow run.
+    GitHub never shows a secret back, so the owner keeps the password elsewhere too.
 - **New dev dependencies, confirmed by the owner:** `wrangler` (Cloudflare's deploy and local
   tool) and `@cloudflare/workers-types` (type definitions). No new runtime library.
 
