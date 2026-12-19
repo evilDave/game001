@@ -16,5 +16,5 @@
     // vite.config.ts imports tools/devPorts.ts with its extension, as Vite asks of config imports.
     "allowImportingTsExtensions": true
   },
-  "include": ["src", "shared", "tools", "vite.config.ts"]
+  "include": ["src", "shared", "tools", "vite.config.ts", "vitest.config.ts"]
 }

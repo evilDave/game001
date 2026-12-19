@@ -3,12 +3,12 @@
 A browser game built with Vite, TypeScript and Babylon.js (`@babylonjs/core`).
 
 Scripts: `npm start` / `npm run dev`, `npm run build`, `npm run typecheck`, `npm run lint`,
-`npm run format`.
+`npm run format`, `npm test` (Vitest; `npm run test:watch` to rerun on save).
 
-Before every commit, and again before every push, run `npm run lint`, `npm run typecheck` and
-`npm run format:check` over the whole repo, even for docs-only changes. If the format check
-fails, run `npm run format`. Never push if any check fails: the deploy runs the same checks and
-fails on them.
+Before every commit, and again before every push, run `npm run lint`, `npm run typecheck`,
+`npm run format:check` and `npm test` over the whole repo, even for docs-only changes. If the
+format check fails, run `npm run format`. Never push if any check fails: the deploy runs the same
+checks and fails on them.
 
 Git hooks in `.githooks/` (pre-commit and pre-push) run these checks and block the commit or push
 if any fail. `npm install` turns them on (the `prepare` script sets `core.hooksPath`). Do not
@@ -29,7 +29,7 @@ procedure.
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Base branch     | `main`                                                                                                                                                                                                                   |
 | Order file      | `WORK-ORDER.md`                                                                                                                                                                                                          |
-| Checks          | `npm run lint && npm run typecheck && npm run format:check` (the same as the git hooks and the deploy). If the format check fails, run `npm run format`.                                                                 |
+| Checks          | `npm run lint && npm run typecheck && npm run format:check && npm test` (the same as the git hooks and the deploy). If the format check fails, run `npm run format`.                                                     |
 | Worktree setup  | Automatic: `npm ci` on the Node version in `.nvmrc`. `.worktreeinclude` copies `.dev.vars` (the local admin password).                                                                                                   |
 | Run             | `npm start`. It picks this checkout's own block of ports (`tools/devPorts.ts`), so other checkouts can run theirs at once, and prints one line with this checkout's game, admin and game server addresses.               |
 | Hand-over setup | Nothing to load: each worktree's local game server starts empty. Say which address to open, in two or more browser windows for multiplayer, and `<address>/admin` with the password from `.dev.vars` for the admin page. |

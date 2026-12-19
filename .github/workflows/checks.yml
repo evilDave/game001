@@ -26,5 +26,6 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run format:check
+      - run: npm test
       # Type-checks the game and the server, then builds the game into dist/.
       - run: npm run build

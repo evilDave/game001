@@ -4,9 +4,10 @@ skillsScope: project
 # Project context: constraints for every artifact and workflow that agents cannot read from the
 # code. General project rules are in CLAUDE.md.
 context: |
-  The project has no automated test runner. Each task is verified by the check its own
-  description names (a command, or something to try by hand, usually with two browser windows
-  on the local dev server). Do not add a test library without asking the owner first.
+  Tests run with Vitest (`npm test`, one of the checks), in `*.test.ts` files beside the code they
+  test, for plain logic with no rendering. Each task is verified by the check its own description
+  names (tests, a command, or something to try by hand, usually with two browser windows on the
+  local dev server). Do not add a library without asking the owner first.
   docs/design.md is the living design document. Specs here hold requirements; docs/design.md
   holds the decisions that are built, in plain language, with their reasons.
 
