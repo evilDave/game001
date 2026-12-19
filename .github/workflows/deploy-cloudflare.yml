@@ -40,6 +40,7 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run format:check
+      - run: npm test
       # Type-checks the game and the server, then builds the game into dist/.
       - run: npm run build
       # Uploads the server and dist/ as one new version, with the admin password as a Worker secret,

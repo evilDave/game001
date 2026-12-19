@@ -23,6 +23,8 @@ npm start      # or: npm run dev
 | `npm run lint:fix`          | Lint and auto-fix                      |
 | `npm run format`            | Format everything with Prettier        |
 | `npm run format:check`      | Check formatting without writing       |
+| `npm test`                  | Run the tests once (Vitest)            |
+| `npm run test:watch`        | Rerun the tests on every save          |
 
 ## Multiplayer development
 
@@ -115,16 +117,17 @@ The game is deployed to two places. They do not depend on each other.
 
 Every pull request to `main` runs the same checks as the deploys, in GitHub Actions
 ([.github/workflows/checks.yml](.github/workflows/checks.yml)): lint, the formatting check, the
-typecheck and the build. The result shows on the PR before it is merged. It deploys nothing and
-uses no secrets. A new push to the PR cancels the checks still running on the older commit.
+tests, the typecheck and the build. The result shows on the PR before it is merged. It deploys
+nothing and uses no secrets. A new push to the PR cancels the checks still running on the older
+commit.
 
 ### GitHub Pages (single-player)
 
-Every push to `main` runs lint, the formatting check, the typecheck and the build in GitHub
-Actions ([.github/workflows/deploy.yml](.github/workflows/deploy.yml)), then deploys the build to
-GitHub Pages at <https://evildave.github.io/game001/>. If any check fails, the live site is left as
-it was. A deploy can also be started by hand from the repository's Actions tab. This site has no
-game server, so multiplayer there says it is not available.
+Every push to `main` runs lint, the formatting check, the tests, the typecheck and the build in
+GitHub Actions ([.github/workflows/deploy.yml](.github/workflows/deploy.yml)), then deploys the
+build to GitHub Pages at <https://evildave.github.io/game001/>. If any check fails, the live site is
+left as it was. A deploy can also be started by hand from the repository's Actions tab. This site
+has no game server, so multiplayer there says it is not available.
 
 ### Cloudflare (with multiplayer)
 
@@ -136,7 +139,7 @@ The game, its server and the admin page are deployed together to Cloudflare at
 
 The workflow ([.github/workflows/deploy-cloudflare.yml](.github/workflows/deploy-cloudflare.yml))
 always deploys the latest `main`, whichever branch it is started from. It runs lint, the
-formatting check and the build (which runs the typecheck). If all of them pass, it runs
+formatting check, the tests and the build (which runs the typecheck). If all of them pass, it runs
 `npx wrangler deploy`, which uploads a new version, with the admin password, and makes it live.
 If any check fails, the live site is left as it was. Only one deploy runs at a time; a second one
 waits. The workflow uses three repository secrets: `CLOUDFLARE_API_TOKEN`,
