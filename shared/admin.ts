@@ -110,6 +110,8 @@ export interface AdminHistoryEvent {
   at: number;
   /** Why a player was refused (a Refusal from shared/protocol.ts). */
   reason?: string;
+  /** The player's browser's own random identifier, to tell people apart; missing if it sent none. */
+  browserId?: string;
 }
 
 /** One round of a game, numbered from 1, and how it ended. */

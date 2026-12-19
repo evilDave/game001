@@ -23,6 +23,11 @@ export const SOCKET_PARAMS = {
   start: 'start',
   /** Present to ask to join a game: the invite code as typed. */
   join: 'join',
+  /**
+   * Sent with `join`: the browser's own random identifier (for the admin's history). A page from
+   * before it was added sends none, and is kept in the history without one.
+   */
+  browser: 'browser',
 } as const;
 
 /** Rules the game and the server must agree on. */

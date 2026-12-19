@@ -50,15 +50,15 @@ async function connect(request: Request, params: URLSearchParams, env: Env): Pro
   const registry = env.REGISTRY.getByName(REGISTRY_NAME);
   let admission: Admission;
   let role: ConnectRole;
+  let browserId: string;
   if (params.has(SOCKET_PARAMS.start)) {
-    admission = await registry.startGame(address, {
-      name,
-      browserId: params.get(SOCKET_PARAMS.start) ?? '',
-    });
+    browserId = params.get(SOCKET_PARAMS.start) ?? '';
+    admission = await registry.startGame(address, { name, browserId });
     role = 'host';
   } else if (params.has(SOCKET_PARAMS.join)) {
     admission = await registry.findGame(address, cleanCode(params.get(SOCKET_PARAMS.join) ?? ''));
     role = 'guest';
+    browserId = params.get(SOCKET_PARAMS.browser) ?? '';
   } else {
     return new Response('Start or join a game', { status: 400 });
   }
@@ -69,6 +69,7 @@ async function connect(request: Request, params: URLSearchParams, env: Env): Pro
   handOver.searchParams.set(CONNECT_PARAMS.role, role);
   handOver.searchParams.set(CONNECT_PARAMS.name, name);
   handOver.searchParams.set(CONNECT_PARAMS.address, address);
+  handOver.searchParams.set(CONNECT_PARAMS.browser, browserId);
   return env.GAMES.getByName(admission.code).fetch(
     new Request(handOver, { headers: { Upgrade: 'websocket' } }),
   );

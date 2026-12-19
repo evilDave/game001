@@ -12,8 +12,8 @@ export function saveName(name: string): void {
 }
 
 /**
- * This browser's own random identifier, made the first time it is needed and kept. Sent only
- * when starting a game, so the admin's history can tell hosts apart.
+ * This browser's own random identifier, made the first time it is needed and kept. Sent when
+ * starting or joining a game, so the admin's history can tell people apart.
  */
 export function browserId(): string {
   let id = localStorage.getItem(storage.browserId);

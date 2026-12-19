@@ -80,11 +80,14 @@ page keeps the password only until its tab is closed. On Cloudflare the password
 - **Running games**: each game's invite code and start time, its players (name, network address,
   host or guest, when they joined) and anyone waiting for the host's answer.
 - **Blocked addresses**: the block list.
-- **History by host**: one row per host (told apart by a random identifier their browser keeps,
-  so a renamed host stays one row) with games started, rounds played, won and abandoned, players
-  hosted and when they last played. Click a heading to sort by it, and a host to list their games:
-  who joined, was refused, left or was removed, and how each round ended (won, abandoned, or not
-  finished). Fetched every 30 seconds.
+- **History by person**: one row for each person who hosted or visited a game, told apart by a
+  random identifier their browser keeps and sends when it starts or joins a game, so a renamed
+  person, or one who both hosts and visits, stays one row. Each row has games hosted, games
+  visited, rounds played and when they last played. Click a heading to sort by it, and a person
+  to see who they played with (the hosts they visited and the guests at their games, with the
+  number of games together) and the games they hosted: who joined, was refused, left or was
+  removed, and how each round ended (won, abandoned, or not finished). Fetched every 30 seconds.
+  Two tabs of one browser count as one person.
 - **Games per day**: games started, rounds played and players joined each day (UTC).
 
 **Controls.** Each takes a second click on the same button within a few seconds, so a stray click
@@ -97,7 +100,7 @@ does nothing.
   join a game, and everyone connected from it is removed. **Unblock** in the block list undoes it.
   Blocks are kept until undone.
 
-**Privacy.** A game's history, with its names, addresses and the host's browser identifier, is
+**Privacy.** A game's history, with its names, addresses and browser identifiers, is
 erased seven days after the game ended, by a clean-up that runs once a day. The block list stays
 until changed. The per-day counts are kept for good and hold no names, addresses or identifiers.
 
