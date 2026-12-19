@@ -10,6 +10,13 @@ import { SERVER_CONFIG } from './config';
 /** Something that happened to a player in a game, kept in the history. */
 export type HistoryEventKind = AdminHistoryEvent['kind'];
 
+/** A player as the history keeps them. `browserId` is empty or missing if their page sent none. */
+export interface HistoryPlayer {
+  name: string;
+  address: string;
+  browserId?: string;
+}
+
 /** Longest browser identifier kept; a longer one is not a real one, and is dropped. */
 const BROWSER_ID_MAX_LENGTH = 64;
 
@@ -38,7 +45,8 @@ export class History {
         name TEXT NOT NULL,
         address TEXT NOT NULL,
         reason TEXT,
-        at INTEGER NOT NULL
+        at INTEGER NOT NULL,
+        browser TEXT NOT NULL DEFAULT ''
       );
       CREATE INDEX IF NOT EXISTS history_events_by_game ON history_events (game_id);
       CREATE TABLE IF NOT EXISTS daily_counts (
@@ -60,11 +68,18 @@ export class History {
         PRIMARY KEY (game_id, number)
       );
     `);
+    // Storage made before events kept the browser's identifier has no column for it.
+    const eventColumns = sql
+      .exec<{ name: string }>('PRAGMA table_info(history_events)')
+      .toArray()
+      .map((column) => column.name);
+    if (!eventColumns.includes('browser')) {
+      sql.exec(`ALTER TABLE history_events ADD COLUMN browser TEXT NOT NULL DEFAULT ''`);
+    }
   }
 
   /** A game has started, with its host. */
-  gameStarted(code: string, host: { name: string; address: string; browserId: string }): void {
-    const browser = host.browserId.length <= BROWSER_ID_MAX_LENGTH ? host.browserId : '';
+  gameStarted(code: string, host: Required<HistoryPlayer>): void {
     this.sql.exec(
       `INSERT INTO history_games
          (code, started_at, host_name, host_address, host_browser, peak_players)
@@ -73,29 +88,26 @@ export class History {
       Date.now(),
       host.name,
       host.address,
-      browser,
+      cleanBrowserId(host.browserId),
     );
     this.count('games_started');
   }
 
   /** Something happened to a player in running game `code`. */
-  event(
-    code: string,
-    kind: HistoryEventKind,
-    player: { name: string; address: string },
-    reason?: string,
-  ): void {
+  event(code: string, kind: HistoryEventKind, player: HistoryPlayer, reason?: string): void {
     const id = this.runningId(code);
     if (id === undefined) return;
     if (kind === 'accepted') this.count('players_joined');
     this.sql.exec(
-      'INSERT INTO history_events (game_id, kind, name, address, reason, at) VALUES (?, ?, ?, ?, ?, ?)',
+      `INSERT INTO history_events (game_id, kind, name, address, reason, at, browser)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
       id,
       kind,
       player.name,
       player.address,
       reason ?? null,
       Date.now(),
+      cleanBrowserId(player.browserId ?? ''),
     );
   }
 
@@ -177,7 +189,8 @@ export class History {
         address: string;
         reason: string | null;
         at: number;
-      }>('SELECT game_id, kind, name, address, reason, at FROM history_events ORDER BY at')
+        browser: string;
+      }>('SELECT game_id, kind, name, address, reason, at, browser FROM history_events ORDER BY at')
       .toArray()) {
       const event: AdminHistoryEvent = {
         kind: row.kind,
@@ -185,6 +198,7 @@ export class History {
         address: row.address,
         at: row.at,
         ...(row.reason === null ? {} : { reason: row.reason }),
+        ...(row.browser === '' ? {} : { browserId: row.browser }),
       };
       listIn(events, row.game_id).push(event);
     }
@@ -285,6 +299,11 @@ export class History {
       id,
     );
   }
+}
+
+/** A browser identifier fit to keep: a longer one than any real one is dropped. */
+function cleanBrowserId(browserId: string): string {
+  return browserId.length <= BROWSER_ID_MAX_LENGTH ? browserId : '';
 }
 
 /** Today's date as YYYY-MM-DD, in the counting time zone (SERVER_CONFIG.history). */

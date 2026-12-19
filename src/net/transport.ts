@@ -1,11 +1,14 @@
 import type { ClientMessage, ServerMessage } from '../../shared/protocol';
 
-/** What the player asks the server for when connecting: to start a game, or to join one. */
+/**
+ * What the player asks the server for when connecting: to start a game, or to join one.
+ * `browserId` is the browser's own random identifier, for the admin's history.
+ */
 export type ConnectRequest =
-  /** Start a game; `browserId` is the browser's own random identifier. */
+  /** Start a game. */
   | { name: string; start: true; browserId: string }
   /** Ask to join the game with this invite code, as typed. */
-  | { name: string; start: false; code: string };
+  | { name: string; start: false; code: string; browserId: string };
 
 /**
  * Why a connection ended.

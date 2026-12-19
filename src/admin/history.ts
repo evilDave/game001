@@ -5,9 +5,9 @@ import { address, paragraph, when } from './dom';
 
 const TEXT = ADMIN_CONFIG.texts.history;
 
-/** One host's row: their games and the counts worked out from them. */
-interface HostRow {
-  /** What tells hosts apart: the browser's identifier, or name and address if it sent none. */
+/** One person's row: what they did as host and as guest, worked out from the games. */
+interface PersonRow {
+  /** What tells people apart: the browser's identifier, or name and address if it sent none. */
   key: string;
   /** The name they used last. */
   name: string;
@@ -15,27 +15,34 @@ interface HostRow {
   otherNames: string[];
   /** The address they used last. */
   address: string;
-  games: number;
+  hosted: number;
+  visited: number;
+  /** Rounds of the games they hosted, and rounds started while they were a guest. */
   rounds: number;
-  won: number;
-  abandoned: number;
-  /** Guests let in to their games. */
-  players: number;
-  /** When they last started a game, milliseconds since 1970. */
+  /** When they last started a game or were let in to one, milliseconds since 1970. */
   lastPlayed: number;
-  /** Newest first. */
-  gameList: AdminHistoryGame[];
+  /** The games they hosted, newest first. */
+  hostedGames: AdminHistoryGame[];
+  /** The hosts whose games they visited: the games together, by the host's key. */
+  hostsVisited: Map<string, Set<AdminHistoryGame>>;
+  /** The guests who visited their games: the games together, by the guest's key. */
+  guestsHosted: Map<string, Set<AdminHistoryGame>>;
+  /** Each time they were seen, to find their latest name and address and their other names. */
+  seen: { name: string; address: string; at: number }[];
 }
 
 type Column = keyof typeof TEXT.columns;
 
-/** The history, one row per host, sortable by any column; a host's row opens to list their games. */
+/**
+ * The history, one row per person who hosted or visited a game, sortable by any column; a
+ * person's row opens to list who they played with and the games they hosted.
+ */
 export class HistoryView {
   private games: AdminHistoryGame[] = [];
   private sortBy: Column = 'lastPlayed';
   /** Largest first, which suits every column but the name and address. */
   private descending = true;
-  /** The hosts whose games are listed, by key. */
+  /** The people whose rows are open, by key. */
   private readonly open = new Set<string>();
 
   constructor(private readonly container: HTMLElement) {}
@@ -56,7 +63,8 @@ export class HistoryView {
       this.container.replaceChildren(paragraph(TEXT.empty, 'empty'));
       return;
     }
-    const rows = hostRows(this.games);
+    const people = personRows(this.games);
+    const rows = [...people.values()];
     rows.sort((a, b) => compare(a[this.sortBy], b[this.sortBy]) * (this.descending ? -1 : 1));
 
     const result = document.createElement('table');
@@ -77,7 +85,7 @@ export class HistoryView {
     const columns = Object.keys(TEXT.columns).length;
     for (const row of rows) {
       const tr = body.insertRow();
-      tr.className = 'host-row';
+      tr.className = 'person-row';
       tr.addEventListener('click', () => this.toggle(row.key));
       const name = document.createElement('span');
       name.textContent = row.name;
@@ -90,7 +98,7 @@ export class HistoryView {
         nameCell.append(also);
       }
       tr.insertCell().append(address(row.address));
-      for (const n of [row.games, row.rounds, row.won, row.abandoned, row.players]) {
+      for (const n of [row.hosted, row.visited, row.rounds]) {
         tr.insertCell().textContent = String(n);
       }
       tr.insertCell().textContent = when(row.lastPlayed);
@@ -98,8 +106,8 @@ export class HistoryView {
         tr.classList.add('open');
         const details = body.insertRow().insertCell();
         details.colSpan = columns;
-        details.className = 'host-games';
-        details.append(...row.gameList.map(gameDetails));
+        details.className = 'person-details';
+        details.append(...playedWith(row, people), ...row.hostedGames.map(gameDetails));
       }
     }
     this.container.replaceChildren(paragraph(TEXT.hint, 'hint'), result);
@@ -120,42 +128,122 @@ export class HistoryView {
   }
 }
 
-/** The history's games gathered by host. */
-function hostRows(games: AdminHistoryGame[]): HostRow[] {
-  const rows = new Map<string, HostRow>();
-  // Newest first, so the first game seen for a host gives their latest name and address.
-  const newestFirst = [...games].sort((a, b) => b.startedAt - a.startedAt);
-  for (const game of newestFirst) {
-    const { host } = game;
-    const key = host.browserId || `${host.name}\n${host.address}`;
+/** What tells people apart: the browser's identifier, or name and address if it sent none. */
+function personKey(person: { name: string; address: string; browserId?: string }): string {
+  return person.browserId || `${person.name}\n${person.address}`;
+}
+
+/** The history's games gathered by person, by key. */
+function personRows(games: AdminHistoryGame[]): Map<string, PersonRow> {
+  const rows = new Map<string, PersonRow>();
+  // By key. A guest who left and came back is one visit to that game, and a round is played once
+  // even by someone in it twice (two tabs of one browser, in local testing).
+  const visitedGames = new Map<string, Set<AdminHistoryGame>>();
+  const roundsPlayed = new Map<string, Set<AdminHistoryRound>>();
+  const rowFor = (key: string): PersonRow => {
     let row = rows.get(key);
     if (!row) {
       row = {
         key,
-        name: host.name,
+        name: '',
         otherNames: [],
-        address: host.address,
-        games: 0,
+        address: '',
+        hosted: 0,
+        visited: 0,
         rounds: 0,
-        won: 0,
-        abandoned: 0,
-        players: 0,
-        lastPlayed: game.startedAt,
-        gameList: [],
+        lastPlayed: 0,
+        hostedGames: [],
+        hostsVisited: new Map(),
+        guestsHosted: new Map(),
+        seen: [],
       };
       rows.set(key, row);
     }
-    if (host.name !== row.name && !row.otherNames.includes(host.name)) {
-      row.otherNames.push(host.name);
+    return row;
+  };
+
+  // Newest first, so each host's games are listed newest first.
+  for (const game of [...games].sort((a, b) => b.startedAt - a.startedAt)) {
+    const hostKey = personKey(game.host);
+    const host = rowFor(hostKey);
+    host.seen.push({ name: game.host.name, address: game.host.address, at: game.startedAt });
+    host.hosted += 1;
+    for (const round of game.rounds) setIn(roundsPlayed, hostKey).add(round);
+    host.hostedGames.push(game);
+
+    for (const visit of visits(game)) {
+      const guestKey = personKey(visit.accepted);
+      const guest = rowFor(guestKey);
+      const { name, address: from, at } = visit.accepted;
+      guest.seen.push({ name, address: from, at });
+      setIn(visitedGames, guestKey).add(game);
+      for (const round of game.rounds) {
+        if (round.startedAt >= at && round.startedAt < visit.until) {
+          setIn(roundsPlayed, guestKey).add(round);
+        }
+      }
+      // Two tabs of the host's own browser, in local testing: not someone they played with.
+      if (guestKey === hostKey) continue;
+      setIn(guest.hostsVisited, hostKey).add(game);
+      setIn(host.guestsHosted, guestKey).add(game);
     }
-    row.games += 1;
-    row.rounds += game.rounds.length;
-    row.won += game.rounds.filter((r) => r.outcome === 'won').length;
-    row.abandoned += game.rounds.filter((r) => r.outcome === 'abandoned').length;
-    row.players += game.events.filter((e) => e.kind === 'accepted').length;
-    row.gameList.push(game);
   }
-  return [...rows.values()];
+
+  for (const row of rows.values()) {
+    row.visited = visitedGames.get(row.key)?.size ?? 0;
+    row.rounds = roundsPlayed.get(row.key)?.size ?? 0;
+    row.seen.sort((a, b) => b.at - a.at);
+    const [latest] = row.seen;
+    row.name = latest?.name ?? '';
+    row.address = latest?.address ?? '';
+    row.lastPlayed = latest?.at ?? 0;
+    for (const { name } of row.seen) {
+      if (name !== row.name && !row.otherNames.includes(name)) row.otherNames.push(name);
+    }
+  }
+  return rows;
+}
+
+/**
+ * Each time a guest was let in to `game`, and until when they stayed: until they next left or
+ * were removed (matched by name, which is unique among the players of a running game), or for
+ * good if they did not.
+ */
+function visits(game: AdminHistoryGame): { accepted: AdminHistoryEvent; until: number }[] {
+  const result: { accepted: AdminHistoryEvent; until: number }[] = [];
+  game.events.forEach((event, i) => {
+    if (event.kind !== 'accepted') return;
+    const gone = game.events
+      .slice(i + 1)
+      .find((e) => (e.kind === 'left' || e.kind === 'removed') && e.name === event.name);
+    result.push({ accepted: event, until: gone?.at ?? Infinity });
+  });
+  return result;
+}
+
+/** An opened person's row: the hosts they visited and the guests at their games, with counts. */
+function playedWith(row: PersonRow, people: Map<string, PersonRow>): HTMLElement[] {
+  const line = (label: string, together: Map<string, Set<AdminHistoryGame>>): HTMLElement[] => {
+    if (together.size === 0) return [];
+    const names = [...together]
+      .map(([key, shared]) => ({ name: people.get(key)?.name ?? '', games: shared.size }))
+      .sort((a, b) => b.games - a.games || compare(a.name, b.name))
+      .map(({ name, games }) =>
+        TEXT.playedWith.replace('{name}', name).replace('{games}', String(games)),
+      );
+    return [paragraph(`${label} ${names.join(', ')}`, 'played-with')];
+  };
+  const lines = [
+    ...line(TEXT.hostsVisited, row.hostsVisited),
+    ...line(TEXT.guestsHosted, row.guestsHosted),
+  ];
+  return lines.length > 0 ? lines : [paragraph(TEXT.playedWithNoOne, 'played-with')];
+}
+
+function setIn<T>(map: Map<string, Set<T>>, key: string): Set<T> {
+  let set = map.get(key);
+  if (!set) map.set(key, (set = new Set()));
+  return set;
 }
 
 function compare(a: string | number, b: string | number): number {
@@ -163,7 +251,7 @@ function compare(a: string | number, b: string | number): number {
   return String(a).localeCompare(String(b), undefined, { sensitivity: 'base' });
 }
 
-/** One game in an opened host's list: when, how long, who came and went, and its rounds. */
+/** One game in an opened person's list of games they hosted: when, how long, who came and went, and its rounds. */
 function gameDetails(game: AdminHistoryGame): HTMLElement {
   const box = document.createElement('div');
   box.className = 'history-game';

@@ -76,22 +76,27 @@ export const ADMIN_CONFIG = {
       columns: ['Day', 'Games started', 'Rounds played', 'Players joined'],
     },
     history: {
-      heading: 'History by host',
+      heading: 'History by person',
       empty: 'No games in the history.',
-      hint: 'Click a heading to sort by it, and a host to see their games.',
-      /** Column headings, in order; each sorts the hosts. */
+      hint: 'Click a heading to sort by it, and a person to see who they played with and the games they hosted.',
+      /** Column headings, in order; each sorts the people. */
       columns: {
-        name: 'Host',
+        name: 'Name',
         address: 'Address',
-        games: 'Games',
-        rounds: 'Rounds',
-        won: 'Won',
-        abandoned: 'Abandoned',
-        players: 'Players hosted',
+        hosted: 'Games hosted',
+        visited: 'Games visited',
+        rounds: 'Rounds played',
         lastPlayed: 'Last played',
       },
-      /** Other names the same host has used, after their latest. */
+      /** Other names the same person has used, after their latest. */
       alsoCalled: 'also {names}',
+      /** In an opened person's row, before the people they played with. */
+      hostsVisited: 'Hosts they visited:',
+      guestsHosted: 'Guests at their games:',
+      /** One person they played with, in those lists. */
+      playedWith: '{name} ({games})',
+      /** When they played with no one. */
+      playedWithNoOne: 'Played with no one yet.',
       /** A game in an opened host's list. */
       game: '{code}, started {started}',
       running: 'Still running',

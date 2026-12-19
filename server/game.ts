@@ -13,7 +13,7 @@ import {
 } from '../shared/protocol';
 import { SERVER_CONFIG } from './config';
 import { REGISTRY_NAME, type Env } from './env';
-import { cleanRoundResult, type HistoryEventKind } from './history';
+import { cleanRoundResult, type HistoryEventKind, type HistoryPlayer } from './history';
 
 /** Where a connection stands in the game. A closed connection that has been dealt with is gone. */
 type Role = 'host' | 'guest' | 'waiting' | 'gone';
@@ -27,6 +27,11 @@ interface Member {
   role: Role;
   /** The player's network address. */
   address: string;
+  /**
+   * The browser's own random identifier, for the history; empty if it sent none. Missing on a
+   * connection made before it was kept.
+   */
+  browserId?: string;
   /** When they connected, milliseconds since 1970. */
   connectedAt: number;
 }
@@ -37,6 +42,8 @@ export const CONNECT_PARAMS = {
   role: 'role',
   name: 'name',
   address: 'address',
+  /** The browser's own random identifier, or empty. */
+  browser: 'browser',
 } as const;
 export type ConnectRole = 'host' | 'guest';
 
@@ -60,6 +67,7 @@ export class Game extends DurableObject<Env> {
     const role = params.get(CONNECT_PARAMS.role) as ConnectRole;
     const name = params.get(CONNECT_PARAMS.name) ?? '';
     const address = params.get(CONNECT_PARAMS.address) ?? '';
+    const browserId = params.get(CONNECT_PARAMS.browser) ?? '';
 
     const [client, socket] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(socket);
@@ -69,6 +77,7 @@ export class Game extends DurableObject<Env> {
       name,
       role: memberRole,
       address,
+      browserId,
       connectedAt: Date.now(),
     });
 
@@ -83,7 +92,7 @@ export class Game extends DurableObject<Env> {
       if (refusal) {
         socket.serializeAttachment(member(0, 'gone'));
         if (refusal === 'not-found') await this.end(code);
-        else await this.record(code, 'refused', { name, address }, refusal);
+        else await this.record(code, 'refused', { name, address, browserId }, refusal);
         endConnection(socket, { type: 'refused', reason: refusal });
       } else {
         const id = (await this.ctx.storage.get<number>(NEXT_ID_KEY)) ?? HOST_ID + 1;
@@ -324,15 +333,11 @@ export class Game extends DurableObject<Env> {
   private async record(
     code: string,
     kind: HistoryEventKind,
-    player: { name: string; address: string },
+    player: HistoryPlayer,
     reason?: Refusal,
   ): Promise<void> {
-    await this.registry().playerEvent(
-      code,
-      kind,
-      { name: player.name, address: player.address },
-      reason,
-    );
+    const { name, address, browserId } = player;
+    await this.registry().playerEvent(code, kind, { name, address, browserId }, reason);
   }
 
   /** Every connection, with what the game knows about it. */

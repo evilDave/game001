@@ -4,7 +4,7 @@ import type { PlayerId, Refusal, RoundResult } from '../shared/protocol';
 import { newCode } from './codes';
 import { SERVER_CONFIG } from './config';
 import type { Env } from './env';
-import { History, type HistoryEventKind } from './history';
+import { History, type HistoryEventKind, type HistoryPlayer } from './history';
 
 /** A limit on how often one address may do something (see SERVER_CONFIG.limits). */
 type LimitKind = keyof typeof SERVER_CONFIG.limits;
@@ -134,12 +134,7 @@ export class Registry extends DurableObject<Env> {
   }
 
   /** For the history: something happened to a player in running game `code`. */
-  playerEvent(
-    code: string,
-    kind: HistoryEventKind,
-    player: { name: string; address: string },
-    reason?: string,
-  ): void {
+  playerEvent(code: string, kind: HistoryEventKind, player: HistoryPlayer, reason?: string): void {
     this.history.event(code, kind, player, reason);
   }
 

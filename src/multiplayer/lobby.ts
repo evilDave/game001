@@ -268,7 +268,7 @@ export class Lobby {
     this.showScreen(this.waitingScreen);
     let entered = false;
     const session: Session<RoundMessage> = new Session(
-      { name, start: false, code },
+      { name, start: false, code, browserId: browserId() },
       {
         // Accepted, but the waiting screen stays until the host's welcome says what to play.
         fromHost: (message) => {

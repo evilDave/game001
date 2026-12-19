@@ -135,12 +135,12 @@ table.history .sort {
   font-weight: 600;
 }
 
-.host-row {
+.person-row {
   cursor: pointer;
 }
 
-.host-row:hover,
-.host-row.open {
+.person-row:hover,
+.person-row.open {
   background: #24221a;
 }
 
@@ -149,8 +149,12 @@ table.history .sort {
   opacity: 0.7;
 }
 
-.host-games {
+.person-details {
   padding: 0.5rem 0 0.75rem 1rem;
+}
+
+.played-with {
+  margin: 0.25rem 0;
 }
 
 .history-game h4 {

@@ -90,6 +90,9 @@ function socketUrl(request: ConnectRequest): string {
   url.searchParams.set(SOCKET_PARAMS.version, String(PROTOCOL_VERSION));
   url.searchParams.set(SOCKET_PARAMS.name, request.name);
   if (request.start) url.searchParams.set(SOCKET_PARAMS.start, request.browserId);
-  else url.searchParams.set(SOCKET_PARAMS.join, request.code);
+  else {
+    url.searchParams.set(SOCKET_PARAMS.join, request.code);
+    url.searchParams.set(SOCKET_PARAMS.browser, request.browserId);
+  }
   return url.toString();
 }
