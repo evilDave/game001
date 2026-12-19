@@ -129,7 +129,7 @@ game server, so multiplayer there says it is not available.
 ### Cloudflare (with multiplayer)
 
 The game, its server and the admin page are deployed together to Cloudflare at
-<https://game001.davidkclark.workers.dev>. This deploy only happens when started by hand:
+<https://game001.da5id.workers.dev>. This deploy only happens when started by hand:
 
 1. Push the commits to `main`.
 2. On GitHub, open **Actions → Deploy to Cloudflare → Run workflow**, and run it.
@@ -143,7 +143,7 @@ waits. The workflow uses three repository secrets: `CLOUDFLARE_API_TOKEN`,
 `CLOUDFLARE_ACCOUNT_ID` and `ADMIN_PASSWORD`. If `ADMIN_PASSWORD` is missing, it stops before
 building.
 
-To check a deploy, open <https://game001.davidkclark.workers.dev/api/health>. It should answer
+To check a deploy, open <https://game001.da5id.workers.dev/api/health>. It should answer
 `{"ok":true,...}`.
 
 The admin password is kept as the `ADMIN_PASSWORD` repository secret. To set it or change it, run
