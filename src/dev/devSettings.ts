@@ -3,6 +3,13 @@ import { KEY_CONFIG } from '../config/key';
 import { CREATURE_CONFIG } from '../config/creature';
 import { PLAYER_CONFIG } from '../config/player';
 import { MAPS } from '../level/maps';
+import {
+  buildConfigTree,
+  tunablesIn,
+  type NumberTunable,
+  type Tunable,
+  type TunableValue,
+} from './configTree';
 
 /**
  * Settings changed in the dev menu (design decision 28), kept in the browser so they survive a
@@ -25,27 +32,14 @@ export interface DevState {
   /** Show lights along the bottom of the screen for the key's sounds and glitch. */
   keyLights: boolean;
   /** Tuned values, by Tunable id; anything missing has its standard value. */
-  tuning: Record<string, number>;
+  tuning: Record<string, TunableValue>;
 }
 
-/** A number that can be tuned in the dev menu. */
-export interface Tunable {
-  id: string;
-  section: string;
-  label: string;
-  /** Units, shown after the value. */
-  units: string;
-  min: number;
-  max: number;
-  step: number;
-  /** Whether a change shows only from the next round. */
-  nextRound?: boolean;
-  /** The config object and the property in it that holds the value. */
-  target: Record<string, unknown>;
-  key: string;
-}
+/** A number in the short list at the top of the dev menu, with a hand-set label and range. */
+type Curated = Omit<NumberTunable, 'kind' | 'applies' | 'codePath'> & { section: string };
 
-export const TUNABLES: Tunable[] = [
+/** The short list at the top of the dev menu: the values most often tuned. */
+const CURATED: Curated[] = [
   {
     id: 'key.minGap',
     section: 'Key',
@@ -290,8 +284,23 @@ export const TUNABLES: Tunable[] = [
   },
 ];
 
+/** The short list, by section. Where each is in the code, and when it applies, come from the tree. */
+export const TUNABLES: (NumberTunable & { section: string })[] = CURATED.map((t) => ({
+  ...t,
+  kind: 'number',
+  applies: 'live',
+  codePath: '',
+}));
+
+/** Every config value the dev menu can change, grouped like the config objects. */
+export const CONFIG_TREE = buildConfigTree(TUNABLES);
+
+/** Every tunable, the short list's included. */
+export const ALL_TUNABLES: Tunable[] = tunablesIn(CONFIG_TREE);
+const byId = new Map(ALL_TUNABLES.map((t) => [t.id, t]));
+
 /** Each tunable's standard value, read before any tuning is applied. */
-const STANDARD = new Map(TUNABLES.map((t) => [t.id, t.target[t.key] as number]));
+const STANDARD = new Map(ALL_TUNABLES.map((t) => [t.id, t.target[t.key] as TunableValue]));
 
 const DEFAULT_STATE: DevState = {
   unlocked: false,
@@ -316,9 +325,11 @@ function load(): DevState {
 
 /** The current dev settings. Change them through the functions below, so they are kept. */
 export const dev: DevState = load();
-for (const tunable of TUNABLES) {
-  const value = dev.tuning[tunable.id];
-  if (typeof value === 'number') tunable.target[tunable.key] = value;
+for (const [id, value] of Object.entries(dev.tuning)) {
+  const tunable = byId.get(id);
+  // A value of the wrong kind (the config changed since it was kept) is left out.
+  if (tunable && typeof value === typeof STANDARD.get(id)) tunable.target[tunable.key] = value;
+  else delete dev.tuning[id];
 }
 
 /** Keep the dev settings in the browser. */
@@ -330,19 +341,28 @@ export function saveDev() {
   }
 }
 
-export function tunedValue(tunable: Tunable): number {
-  return tunable.target[tunable.key] as number;
+export function tunedValue(tunable: Tunable): TunableValue {
+  return tunable.target[tunable.key] as TunableValue;
 }
 
-export function standardValue(tunable: Tunable): number {
+export function standardValue(tunable: Tunable): TunableValue {
   return STANDARD.get(tunable.id) ?? tunedValue(tunable);
 }
 
+/** Whether a tunable's value is not its standard one (colours in any letter case). */
+export function isChanged(tunable: Tunable): boolean {
+  const now = tunedValue(tunable);
+  const standard = standardValue(tunable);
+  return typeof now === 'string' && typeof standard === 'string'
+    ? now.toLowerCase() !== standard.toLowerCase()
+    : now !== standard;
+}
+
 /** Change a tuned value, in the game and in the kept settings. */
-export function setTuned(tunable: Tunable, value: number) {
+export function setTuned(tunable: Tunable, value: TunableValue) {
   tunable.target[tunable.key] = value;
-  if (value === standardValue(tunable)) delete dev.tuning[tunable.id];
-  else dev.tuning[tunable.id] = value;
+  if (isChanged(tunable)) dev.tuning[tunable.id] = value;
+  else delete dev.tuning[tunable.id];
   saveDev();
 }
 

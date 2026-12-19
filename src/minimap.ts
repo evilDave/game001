@@ -10,6 +10,7 @@ import { DEV_CONFIG } from './config/dev';
 import { cellCenter, isFloor, type Level } from './level/level';
 import { hasLineOfSight } from './level/sight';
 import type { PlayerController } from './player';
+import { isForFormControl } from './formControl';
 
 function element<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -71,7 +72,9 @@ export class Minimap {
     document.documentElement.style.setProperty('--minimap-margin', `${corner.marginPx}px`);
 
     window.addEventListener('keydown', (e) => {
-      if (CONTROLS_CONFIG.map.includes(e.code) && !e.repeat) this.toggleLarge();
+      if (CONTROLS_CONFIG.map.includes(e.code) && !e.repeat && !isForFormControl(e)) {
+        this.toggleLarge();
+      }
     });
     // Only reachable by touch: the small map lets taps through to it only in touch mode.
     this.corner.addEventListener('click', () => this.toggleLarge());
