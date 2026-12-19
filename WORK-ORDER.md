@@ -43,13 +43,16 @@ The markers on each line:
 3. #11 Dev menu covers the whole screen on a phone held upright · agent · small layout fix in
    `src/dev/`.
 4. #12 More sound effects · decide first · which sounds, recorded in `docs/design.md`.
-5. #13 The creature in multiplayer · needs #4 · design first (an OpenSpec change); the owner wants
-   it after the work above.
+5. #14 Level 1: a second level, reached by escaping Level 0 · decide first · an OpenSpec change
+   agreed with the owner (theme, moving between levels, multiplayer). The design can start now;
+   building waits for #4, which changes the same round code. Before #13, by the owner's choice.
+6. #15 Lo-fi effects that grow on deeper levels · needs #14 · decide first (which effects).
+7. #13 The creature in multiplayer · needs #4 · design first (an OpenSpec change); after #14, by the
+   owner's choice, and designed to work across levels.
 
 ## Decisions waiting on a person
 
-- The open questions and milestones in `docs/design.md` · the owner, with the manager. New issues
-  come out of the answers.
+None.
 
 ## Backlog
 
