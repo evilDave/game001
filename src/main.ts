@@ -27,9 +27,7 @@ import { Hud } from './hud';
 import { Minimap } from './minimap';
 import { TouchControls } from './touchControls';
 import { TOUCH_CONFIG } from './config/touch';
-import { DEV_CONFIG } from './config/dev';
 import { DevMenu } from './dev/devMenu';
-import { isSignedInAsAdmin } from './dev/adminSignIn';
 import { DevLights } from './dev/devLights';
 import { Lobby } from './multiplayer/lobby';
 import { MULTIPLAYER_CONFIG } from './config/multiplayer';
@@ -470,7 +468,6 @@ const devMenu = new DevMenu({
     refresh();
   },
 });
-void isSignedInAsAdmin().then((signedIn) => devMenu.setAdmin(signedIn));
 // With the dev menu open over the game, a click on the game goes back into it (not by touch,
 // where dragging on the game looks around).
 canvas.addEventListener('click', () => {
@@ -480,25 +477,6 @@ canvas.addEventListener('click', () => {
 document.addEventListener('pointerlockerror', () => {
   player.setDevMenuOpen(false);
   refresh();
-});
-// Quick taps on the title by touch show or hide the dev button: each tap waits a moment for
-// another before starting the game, so they can be counted. Mouse clicks start it at once.
-let titleTaps = 0;
-let titleTapTimer: ReturnType<typeof setTimeout> | undefined;
-enterTitle.addEventListener('click', (e) => {
-  if (lastPointerType !== 'touch') return;
-  e.stopPropagation();
-  clearTimeout(titleTapTimer);
-  titleTaps++;
-  if (titleTaps >= DEV_CONFIG.titleTaps) {
-    titleTaps = 0;
-    devMenu.toggleUnlocked();
-    return;
-  }
-  titleTapTimer = setTimeout(() => {
-    titleTaps = 0;
-    if (started) enterGame();
-  }, DEV_CONFIG.titleTapWaitSeconds * 1000);
 });
 for (const [id, label, again, withCreature] of playButtons) {
   const button = document.getElementById(id) as HTMLButtonElement;

@@ -270,7 +270,7 @@ body.touch-mode #minimap {
   top: 0;
   right: 0;
   bottom: 0;
-  width: min(440px, 100vw);
+  width: min(var(--dev-side-panel-width), 100vw);
   box-sizing: border-box;
   padding: 0.8em 1em 1.5em;
   overflow-y: auto;
@@ -427,6 +427,18 @@ body.touch-mode #minimap {
   margin-left: 0.6em;
   color: #ffd060;
   font-size: 0.75rem;
+}
+
+/* A narrow screen held upright: a sheet across the top, leaving the lower part of the game. */
+#dev-menu.dev-sheet {
+  left: 0;
+  bottom: auto;
+  width: auto;
+  height: calc(var(--dev-sheet-height-share) * 100vh);
+  height: calc(var(--dev-sheet-height-share) * 100dvh);
+  padding-top: calc(0.8em + env(safe-area-inset-top));
+  border-left: none;
+  border-bottom: 1px solid rgba(232, 226, 200, 0.25);
 }
 
 /* Open over the running game: see more of it through the menu. */

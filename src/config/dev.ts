@@ -1,27 +1,15 @@
 /** The hidden development menu (design decision 28). */
 export const DEV_CONFIG = {
-  /** Typing these letters in order, anywhere, shows or hides the dev button. */
-  unlockSequence: 'abc',
-  /** Quick taps on the start screen's title that show or hide the dev button (touch). */
-  titleTaps: 5,
-  /**
-   * A tap on the title waits this long for another tap before starting the game, seconds (so
-   * the taps can be counted). Mouse clicks on the title start the game at once.
-   */
-  titleTapWaitSeconds: 0.5,
   /** Where the dev settings are kept in the browser (localStorage key). */
   storageKey: 'game001.dev',
   /**
-   * While playing, with the dev button showing, this key opens or closes the dev menu over the
+   * While playing, in a tab signed in to the admin page, this key opens or closes the dev menu over the
    * running game, freeing the mouse (KeyboardEvent.code).
    */
   livePanelKey: 'Backquote',
   /** That key as the dev menu names it. */
   livePanelKeyName: 'The ` key',
-  /**
-   * The button that does the same while playing by touch. It shows only while the dev button does
-   * and this tab is signed in to the admin page.
-   */
+  /** The button that does the same while playing by touch, in a tab signed in to the admin page. */
   touchButtonText: 'Dev',
   /**
    * Slider ranges for config values with no hand-set range in the dev menu, guessed from the
@@ -34,6 +22,19 @@ export const DEV_CONFIG = {
     topForZero: 1,
     /** Slider steps are this many decimal places finer than the standard value's first digit. */
     extraStepDigits: 2,
+  },
+  /** The menu's panel: down the right-hand side, or a sheet across the top on an upright phone. */
+  layout: {
+    /** Width of the panel down the right-hand side, CSS pixels (never wider than the screen). */
+    sidePanelWidthPx: 440,
+    /**
+     * A screen taller than it is wide, and at most this wide, CSS pixels, gets the sheet across
+     * the top instead, which leaves the lower part of the game to see and play (a phone held
+     * upright).
+     */
+    uprightSheetMaxWidthPx: 600,
+    /** The sheet's share of the screen's height, 0 to 1. */
+    uprightSheetHeightShare: 0.4,
   },
   /** The lights for the key's sounds and glitch. */
   lights: {

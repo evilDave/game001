@@ -10,6 +10,7 @@ import {
 import {
   CONFIG_TREE,
   dev,
+  devAllowed,
   isChanged,
   resetDev,
   saveDev,
@@ -80,21 +81,16 @@ function show(value: unknown): string {
 }
 
 /**
- * The hidden development menu (design decision 28). Typing the unlock letters (or tapping the
- * start screen's title quickly by touch) shows or hides a Dev button on the start screen, which
- * opens a panel for switching maps, tuning values and testing aids, and a Reset that puts
- * everything back to standard and hides the button again. While playing, with the button showing,
- * a key (DEV_CONFIG.livePanelKey) opens the same panel over the running game, as does a touch button
- * for a tab signed in to the admin page.
+ * The development menu (design decision 28), only for a tab signed in to the admin page. There a
+ * Dev button on the start screen opens a panel for switching maps, tuning values and testing aids,
+ * and a Reset that puts everything back to standard. While playing, a key
+ * (DEV_CONFIG.livePanelKey) opens the same panel over the running game, as does a touch button.
  */
 export class DevMenu {
   private readonly button = element<HTMLButtonElement>('dev-button');
   private readonly panel = element<HTMLElement>('dev-menu');
   /** Opens the menu over the game while playing by touch. */
   private readonly touchButton = element<HTMLButtonElement>('dev-touch-button');
-  /** Whether this tab is signed in to the admin page, which the touch button needs. */
-  private admin = false;
-  private typed = '';
   private built = false;
   /** Whether the panel is open over the running game (rather than over the pause screen). */
   private live = false;
@@ -109,42 +105,33 @@ export class DevMenu {
       e.stopPropagation();
       this.open();
     });
+    this.layOut();
     this.touchButton.textContent = DEV_CONFIG.touchButtonText;
     this.touchButton.addEventListener('click', () => this.toggleLive());
     window.addEventListener('keydown', (e) => {
-      if (e.code === DEV_CONFIG.livePanelKey && dev.unlocked) {
+      if (e.code === DEV_CONFIG.livePanelKey && devAllowed) {
         if (this.toggleLive()) e.preventDefault();
         return;
       }
-      if (e.key === 'Escape' && this.live) {
-        this.close(false);
-        return;
-      }
-      if (e.key.length !== 1) return;
-      // Typing a name, an invite code or a filter is not typing the dev sequence.
-      if (e.target instanceof HTMLInputElement) return;
-      const sequence = DEV_CONFIG.unlockSequence;
-      this.typed = (this.typed + e.key.toLowerCase()).slice(-sequence.length);
-      if (this.typed === sequence) {
-        this.typed = '';
-        this.toggleUnlocked();
-      }
+      if (e.key === 'Escape' && this.live) this.close(false);
     });
-    this.showButton();
+    this.button.hidden = this.touchButton.hidden = !devAllowed;
   }
 
-  /** Show or hide the dev button. */
-  toggleUnlocked() {
-    dev.unlocked = !dev.unlocked;
-    saveDev();
-    this.showButton();
-    if (!dev.unlocked) this.close();
-  }
-
-  /** Say whether this tab is signed in to the admin page, for the touch button. */
-  setAdmin(signedIn: boolean) {
-    this.admin = signedIn;
-    this.showButton();
+  /**
+   * Size the panel from the config, and make it a sheet across the top while the screen is a
+   * narrow one held upright, so the lower part of the game stays in sight and in reach.
+   */
+  private layOut() {
+    const { sidePanelWidthPx, uprightSheetMaxWidthPx, uprightSheetHeightShare } = DEV_CONFIG.layout;
+    this.panel.style.setProperty('--dev-side-panel-width', `${sidePanelWidthPx}px`);
+    this.panel.style.setProperty('--dev-sheet-height-share', String(uprightSheetHeightShare));
+    const upright = window.matchMedia(
+      `(orientation: portrait) and (max-width: ${uprightSheetMaxWidthPx}px)`,
+    );
+    const update = () => this.panel.classList.toggle('dev-sheet', upright.matches);
+    upright.addEventListener('change', update);
+    update();
   }
 
   /**
@@ -161,11 +148,6 @@ export class DevMenu {
   /** Whether the panel is open over the running game. */
   get isLive(): boolean {
     return this.live;
-  }
-
-  private showButton() {
-    this.button.hidden = !dev.unlocked;
-    this.touchButton.hidden = !(dev.unlocked && this.admin);
   }
 
   private open() {
@@ -272,7 +254,7 @@ export class DevMenu {
       this.makeButton('Reset everything to standard', () => resetDev()),
       make('p', {
         className: 'dev-note',
-        textContent: `Changed values are highlighted, and ↺ puts one back. Reset also hides the Dev button; "${DEV_CONFIG.unlockSequence}" shows or hides it.`,
+        textContent: `Changed values are highlighted, and ↺ puts one back. The menu and these settings count only in a tab signed in to the admin page.`,
       }),
     );
 
