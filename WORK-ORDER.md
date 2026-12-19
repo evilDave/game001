@@ -38,10 +38,18 @@ The markers on each line:
 1. #4 Rejoining after a reload or a dropped connection · decide first · the owner agrees the plan in
    `openspec/changes/add-rejoining/` (checked against #2's changes to the server's history and the
    protocol) before anything is built.
+2. #10 Automated tests · decide first · which test runner (a new library). Early, so later work
+   comes with tests. Leaves the multiplayer code alone while #4 changes it.
+3. #11 Dev menu covers the whole screen on a phone held upright · agent · small layout fix in
+   `src/dev/`.
+4. #12 More sound effects · decide first · which sounds, recorded in `docs/design.md`.
+5. #13 The creature in multiplayer · needs #4 · design first (an OpenSpec change); the owner wants
+   it after the work above.
 
 ## Decisions waiting on a person
 
-None.
+- The open questions and milestones in `docs/design.md` · the owner, with the manager. New issues
+  come out of the answers.
 
 ## Backlog
 
