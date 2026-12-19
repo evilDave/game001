@@ -1,6 +1,6 @@
 import { DEV_CONFIG } from '../config/dev';
 import type { KeySoundLevels } from '../audio/keySounds';
-import { dev } from './devSettings';
+import { dev, devAllowed } from './devSettings';
 
 type Readout = KeySoundLevels & { glitching: boolean };
 
@@ -17,7 +17,7 @@ const LIGHTS: { label: string; level: (r: Readout) => number }[] = [
  * Lights along the bottom of the screen showing what the key is doing (a dev menu aid, design
  * decision 28): whether each part of its sound is in range, and how loud (the light's brightness
  * and the percentage, of that part's loudest), whether the glitch's sound is playing, and whether
- * it is glitching. Shown while the dev button is, if the option is on.
+ * it is glitching. Shown in a tab signed in to the admin page, if the option is on.
  */
 export class DevLights {
   private readonly bar = document.createElement('div');
@@ -39,7 +39,7 @@ export class DevLights {
   }
 
   update(readout: Readout) {
-    this.bar.hidden = !(dev.unlocked && dev.keyLights);
+    this.bar.hidden = !(devAllowed && dev.keyLights);
     if (this.bar.hidden) return;
     const { offColor, onColor, minBrightness } = DEV_CONFIG.lights;
     LIGHTS.forEach(({ level }, i) => {

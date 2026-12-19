@@ -3,6 +3,7 @@ import { KEY_CONFIG } from '../config/key';
 import { CREATURE_CONFIG } from '../config/creature';
 import { PLAYER_CONFIG } from '../config/player';
 import { MAPS } from '../level/maps';
+import { isSignedInAsAdmin } from './adminSignIn';
 import {
   buildConfigTree,
   tunablesIn,
@@ -13,12 +14,12 @@ import {
 
 /**
  * Settings changed in the dev menu (design decision 28), kept in the browser so they survive a
- * reload. Tuned values are written straight into the config objects the game reads, as soon as
- * this module loads (before the game starts) and whenever they change.
+ * reload. They count only in a tab signed in to the admin page: tuned values are written straight
+ * into the config objects the game reads, as soon as this module loads (before the game starts)
+ * and whenever they change. A tab not signed in plays the standard game, and leaves the kept
+ * settings alone for the next time it signs in.
  */
 export interface DevState {
-  /** Whether the dev button shows on the start screen. */
-  unlocked: boolean;
   /** Which map rounds are played on (an id from MAPS). */
   mapId: string;
   /** Whether the creature is in the game. */
@@ -303,7 +304,6 @@ const byId = new Map(ALL_TUNABLES.map((t) => [t.id, t]));
 const STANDARD = new Map(ALL_TUNABLES.map((t) => [t.id, t.target[t.key] as TunableValue]));
 
 const DEFAULT_STATE: DevState = {
-  unlocked: false,
   mapId: MAPS[0].id,
   creature: true,
   showKey: false,
@@ -323,8 +323,18 @@ function load(): DevState {
   return { ...DEFAULT_STATE, tuning: {} };
 }
 
-/** The current dev settings. Change them through the functions below, so they are kept. */
-export const dev: DevState = load();
+/**
+ * Whether this tab may use the dev menu and its settings: it is signed in to the admin page (design
+ * decision 28). Everything that reads the dev settings waits for this answer, so tuned values are
+ * in place before the game reads its config, as if they had been kept in the code.
+ */
+export const devAllowed = await isSignedInAsAdmin();
+
+/**
+ * The current dev settings: the standard ones in a tab not signed in. Change them through the
+ * functions below, so they are kept.
+ */
+export const dev: DevState = devAllowed ? load() : { ...DEFAULT_STATE, tuning: {} };
 for (const [id, value] of Object.entries(dev.tuning)) {
   const tunable = byId.get(id);
   // A value of the wrong kind (the config changed since it was kept) is left out.
@@ -334,6 +344,8 @@ for (const [id, value] of Object.entries(dev.tuning)) {
 
 /** Keep the dev settings in the browser. */
 export function saveDev() {
+  // Not signed in: nothing can change them, and the kept ones wait for the next sign-in.
+  if (!devAllowed) return;
   try {
     localStorage.setItem(DEV_CONFIG.storageKey, JSON.stringify(dev));
   } catch {
@@ -366,7 +378,7 @@ export function setTuned(tunable: Tunable, value: TunableValue) {
   saveDev();
 }
 
-/** Forget every dev setting and reload the page, so the game starts standard with no dev button. */
+/** Forget every dev setting and reload the page, so the game starts standard. */
 export function resetDev() {
   try {
     localStorage.removeItem(DEV_CONFIG.storageKey);
