@@ -9,6 +9,7 @@ import '@babylonjs/core/Collisions/collisionCoordinator';
 import { PLAYER_CONFIG } from './config/player';
 import { dev } from './dev/devSettings';
 import { CONTROLS_CONFIG } from './config/controls';
+import { isForFormControl } from './formControl';
 
 /**
  * First-person controls: walk with the keys in CONTROLS_CONFIG, look with the mouse (while the
@@ -22,6 +23,8 @@ export class PlayerController {
   private pitch = 0;
   /** True while playing with touch controls (there is no mouse capture on touch screens). */
   private touchActive = false;
+  /** Playing on with the dev menu open over the game. */
+  private devMenuOpen = false;
   /** Walking direction from the touch joystick: each -1 to 1. */
   private moveInput = { forward: 0, strafe: 0 };
   /** True while something else moves the camera (being pulled into the light): no walking. */
@@ -42,11 +45,15 @@ export class PlayerController {
     this.body.ellipsoid = new Vector3(bodyRadius, eyeHeight / 2 - bodyClearance, bodyRadius);
     this.body.position = new Vector3(start.x, eyeHeight / 2, start.z);
 
-    window.addEventListener('keydown', (e) => this.keys.add(e.code));
+    window.addEventListener('keydown', (e) => {
+      if (!isForFormControl(e)) this.keys.add(e.code);
+    });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
     window.addEventListener('blur', () => this.keys.clear());
     document.addEventListener('mousemove', (e) => this.onMouseMove(e));
     document.addEventListener('pointerlockchange', () => {
+      // Back in the game from the dev menu, with the mouse captured again.
+      if (document.pointerLockElement === this.canvas) this.devMenuOpen = false;
       if (!this.isActive) this.keys.clear();
     });
 
@@ -108,9 +115,20 @@ export class PlayerController {
     return this.yaw;
   }
 
-  /** True while the player is in the game: mouse captured, or playing by touch. */
+  /**
+   * Keep playing with the dev menu open over the game (the mouse is free for the menu, so there
+   * is no looking around), until the mouse is captured again or this is set back.
+   */
+  setDevMenuOpen(open: boolean) {
+    this.devMenuOpen = open;
+  }
+
+  /**
+   * True while the player is in the game: mouse captured, playing by touch, or with the dev menu
+   * open over the game.
+   */
   get isActive(): boolean {
-    return document.pointerLockElement === this.canvas || this.touchActive;
+    return document.pointerLockElement === this.canvas || this.touchActive || this.devMenuOpen;
   }
 
   /** Advance the player by dt seconds. */

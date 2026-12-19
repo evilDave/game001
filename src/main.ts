@@ -29,6 +29,7 @@ import { TouchControls } from './touchControls';
 import { TOUCH_CONFIG } from './config/touch';
 import { DEV_CONFIG } from './config/dev';
 import { DevMenu } from './dev/devMenu';
+import { isSignedInAsAdmin } from './dev/adminSignIn';
 import { DevLights } from './dev/devLights';
 import { Lobby } from './multiplayer/lobby';
 import { MULTIPLAYER_CONFIG } from './config/multiplayer';
@@ -125,6 +126,13 @@ let escaping = false;
 function releaseMouse() {
   document.exitPointerLock?.();
 }
+/** Capture the mouse for looking around (not on iPhones and iPads, see releaseMouse). */
+function captureMouse() {
+  const request = canvas.requestPointerLock?.() as Promise<void> | undefined;
+  request?.catch(() => {
+    // Refused (too soon after Esc, say): the pointerlockerror handler deals with it.
+  });
+}
 const hud = new Hud(() => round.interact());
 const minimap = new Minimap(player, camera);
 /**
@@ -143,6 +151,7 @@ function endRound(text: string, detail?: string, multiplayer = false) {
   mpEndChoice.hidden = !multiplayer || !host;
   mpEndWait.hidden = !multiplayer || host;
   endScreen.hidden = false;
+  devMenu.close();
   releaseMouse();
   leaveTouchPlay();
 }
@@ -178,6 +187,7 @@ const round = new EscapeRound(
       }
       outScreen.show(true);
       updateOutScreen();
+      devMenu.close();
       releaseMouse();
       leaveTouchPlay();
       return;
@@ -408,8 +418,7 @@ function enterGame() {
     }
     player.setTouchActive(true);
   } else {
-    // Not on iPhones and iPads, which cannot capture the mouse (see releaseMouse).
-    void canvas.requestPointerLock?.();
+    captureMouse();
   }
   hum.start();
   refresh();
@@ -443,7 +452,35 @@ function newMultiplayerRound(
   started = true;
 }
 
-const devMenu = new DevMenu({ newRound: () => newRound(), glitchKey: () => round.glitchKey() });
+const devMenu = new DevMenu({
+  newRound: () => newRound(),
+  glitchKey: () => round.glitchKey(),
+  canOpenLive: () => player.isActive && !roundOver && !escaping && !outScreen.shown,
+  openedLive: () => {
+    // Playing on while the mouse is free for the menu.
+    player.setDevMenuOpen(true);
+    releaseMouse();
+    refresh();
+  },
+  closedLive: (resume) => {
+    // Back in once the mouse is captured again (by touch, at once).
+    if (resume && document.body.classList.contains('touch-mode')) player.setDevMenuOpen(false);
+    else if (resume) captureMouse();
+    else player.setDevMenuOpen(false);
+    refresh();
+  },
+});
+void isSignedInAsAdmin().then((signedIn) => devMenu.setAdmin(signedIn));
+// With the dev menu open over the game, a click on the game goes back into it (not by touch,
+// where dragging on the game looks around).
+canvas.addEventListener('click', () => {
+  if (devMenu.isLive && !document.body.classList.contains('touch-mode')) devMenu.close(true);
+});
+// The mouse could not be captured to go back in from the dev menu: pause instead.
+document.addEventListener('pointerlockerror', () => {
+  player.setDevMenuOpen(false);
+  refresh();
+});
 // Quick taps on the title by touch show or hide the dev button: each tap waits a moment for
 // another before starting the game, so they can be counted. Mouse clicks start it at once.
 let titleTaps = 0;
