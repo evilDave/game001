@@ -35,20 +35,14 @@ The markers on each line:
 
 ## Ready for an agent
 
-1. #3 Let several checkouts run the game at once · agent · first, so workers can each run their
-   own copy of the game and its server for hand-over.
-2. #6 Run the checks on pull requests · agent · small; gives every PR a check result before it is
-   merged.
-3. #2 Admin page: show visitors as well as hosts · decide first · how to tell visitors apart, and
-   whether it needs its own OpenSpec change. Touches `server/history.ts`, which #4 may also touch.
+1. #4 Rejoining after a reload or a dropped connection · decide first · the owner agrees the plan in
+   `openspec/changes/add-rejoining/` (checked against #2's changes to the server's history and the
+   protocol) before anything is built.
 
 ## Decisions waiting on a person
 
-- #4 Rejoining after a reload or a dropped connection · the owner, to agree the plan in
-  `openspec/changes/add-rejoining/`. Once agreed, it moves to Ready for an agent.
+None.
 
 ## Backlog
 
-Not ordered.
-
-- #5 In-game panel for tweaking config values live · decide first (library choice)
+Not ordered. None.
