@@ -7,6 +7,8 @@ import { defineConfig } from 'vitest/config';
  * rendering, no browser.
  */
 export default defineConfig({
+  // The Pages build's password hash, which vite.config.ts defines: none under test.
+  define: { __PAGES_PASSWORD__: 'null' },
   test: {
     include: ['{src,server,shared,tools}/**/*.test.ts'],
     environment: 'node',

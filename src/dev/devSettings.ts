@@ -3,7 +3,7 @@ import { KEY_CONFIG } from '../config/key';
 import { CREATURE_CONFIG } from '../config/creature';
 import { PLAYER_CONFIG } from '../config/player';
 import { MAPS } from '../level/maps';
-import { isSignedInAsAdmin } from './adminSignIn';
+import { signedInAsAdmin } from './devAccess';
 import {
   buildConfigTree,
   tunablesIn,
@@ -327,11 +327,12 @@ function load(): DevState {
 }
 
 /**
- * Whether this tab may use the dev menu and its settings: it is signed in to the admin page (design
- * decision 28). Everything that reads the dev settings waits for this answer, so tuned values are
- * in place before the game reads its config, as if they had been kept in the code.
+ * Whether this tab may use the dev menu and its settings: this copy has a dev menu and the browser
+ * is signed in to the admin page (design decision 28, src/dev/devAccess.ts). Everything that reads
+ * the dev settings waits for this answer, so tuned values are in place before the game reads its
+ * config, as if they had been kept in the code.
  */
-export const devAllowed = await isSignedInAsAdmin();
+export const devAllowed = await signedInAsAdmin();
 
 /**
  * The current dev settings: the standard ones in a tab not signed in. Change them through the

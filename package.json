@@ -15,6 +15,7 @@
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "secrets:push": "node tools/secrets.ts",
     "prepare": "git config core.hooksPath .githooks || true"
   },
   "dependencies": {

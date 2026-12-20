@@ -82,19 +82,29 @@ The owner watches and controls the game server from the admin page at `/admin` (
 the game ([admin.html](admin.html), code in [src/admin/](src/admin/), settings and texts in
 [src/config/admin.ts](src/config/admin.ts)).
 
-**Password.** Every admin request needs the admin password. It is a secret on the server, never in
-the repository. For local development, put it in a file named `.dev.vars` in the project's root
-folder, which git ignores:
+**Signing in.** The page asks for the admin password. The server code has no default: a server
+without its password refuses every sign-in and says the admin page is not set up there.
 
-```sh
-ADMIN_PASSWORD=any-long-random-text
-```
+- **Locally** the password is `admin`. `npm start` hands it to the local game server itself, so
+  there is no file to make, and prints it beside the admin address.
+- **On Cloudflare** it is the `ADMIN_PASSWORD` repository secret, sent with each deploy.
+- **On GitHub Pages** it is the `PAGES_ADMIN_PASSWORD` repository secret. Pages has no game
+  server, so its build keeps a salted hash of the password and the browser checks it. That keeps
+  casual players out, but anyone who reads the page's code can get past it; there it only opens the
+  dev menu, and the page only signs in and out.
 
-`wrangler dev` reads the file when it starts, so restart `npm start` after creating or changing
-it. Without the password the server answers nothing at all; after 5 wrong passwords in 15 minutes
-an address is locked out for an hour (the limits are in [server/config.ts](server/config.ts)). The
-page keeps the password only until its tab is closed. On Cloudflare the password comes from the
-`ADMIN_PASSWORD` repository secret, sent with each deploy (see [Deployment](#deployment)).
+Both secrets are loaded from files you keep (see [Admin passwords](#admin-passwords)).
+
+Signing in starts a session: the server sets a cookie the page's scripts cannot read, and keeps
+only a hash of it. The sign-in lasts in that browser, across tabs, reloads and restarts, until
+**Sign out**, or until it has gone 30 days unused. While signed in, the game's start screen shows
+**Dev** (the dev menu) and **Admin** (back to this page); nobody else sees them. Each local
+checkout keeps its own sign-in.
+
+After 5 wrong passwords in 15 minutes an address is locked out for 15 minutes after the latest,
+even the right password being refused, and each wrong password is answered after a second (the
+settings are in [server/config.ts](server/config.ts)). The lockout is kept in memory, so
+restarting the server (locally, restarting `npm start`) lifts it.
 
 **What it shows**, refreshed every few seconds:
 
@@ -151,7 +161,9 @@ Every push to `main` runs lint, the formatting check, the tests, the typecheck a
 GitHub Actions ([.github/workflows/deploy.yml](.github/workflows/deploy.yml)), then deploys the
 build to GitHub Pages at <https://evildave.github.io/game001/>. If any check fails, the live site is
 left as it was. A deploy can also be started by hand from the repository's Actions tab. This site
-has no game server, so multiplayer there says it is not available.
+has no game server, so multiplayer there says it is not available. Its admin sign-in, which opens
+the dev menu, uses the `PAGES_ADMIN_PASSWORD` repository secret; without it the deploy warns, and
+that copy has no sign-in and no dev menu.
 
 ### Cloudflare (with multiplayer)
 
@@ -173,15 +185,31 @@ building.
 To check a deploy, open <https://game001.da5id.workers.dev/api/health>. It should answer
 `{"ok":true,...}`.
 
-The admin password is kept as the `ADMIN_PASSWORD` repository secret. To set it or change it, run
-the command below (it asks for the password), then run the workflow:
+### Admin passwords
 
-```sh
-gh secret set ADMIN_PASSWORD
-```
+Each deployed copy's admin password is kept in its own file in `secrets/`, which git ignores, and
+loaded from there into a repository secret that its deploy passes on:
 
-GitHub never shows a secret back, so keep the password somewhere else too, such as a password
-manager.
+| File                     | Repository secret      | Used by                               |
+| ------------------------ | ---------------------- | ------------------------------------- |
+| `secrets/cloudflare.env` | `ADMIN_PASSWORD`       | Cloudflare, uploaded with each deploy |
+| `secrets/pages.env`      | `PAGES_ADMIN_PASSWORD` | GitHub Pages, hashed into each build  |
+
+Each file is one line, `ADMIN_PASSWORD=<the password>`. Keep them in the main checkout (worktrees
+are deleted when their work is done, and the files would go with them). To set or change the
+passwords:
+
+1. Run `npm run secrets:push` in the main checkout. The first time, it makes both files from their
+   examples (`secrets/*.example`).
+2. Put each copy's password in its file.
+3. Run `npm run secrets:push` again. It sets the secret of each file that has a password, giving
+   the password to `gh` on its input, and never prints it. A file with no password is skipped.
+4. Push or merge to `main` (or run the Pages workflow again) for GitHub Pages, and run **Deploy to
+   Cloudflare** for Cloudflare.
+5. Sign in on each copy's admin page to check.
+
+GitHub never shows a secret back, so the files are where you read the passwords again (keep a copy
+in a password manager too).
 
 **Rolling back.** Cloudflare keeps the last 100 versions. To switch back to an earlier one, use
 either of these:

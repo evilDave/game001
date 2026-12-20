@@ -6,8 +6,11 @@ dist
 !.vscode/extensions.json
 !.vscode/settings.json
 *.log
-# Cloudflare's local tool: its working files, and local secrets for the game server.
+# Cloudflare's local tool: its working files, and a local secrets file if one is made (npm start
+# does not need one: it sets the local admin password itself).
 .wrangler
 .dev.vars
+# Each deployed copy's admin password (see secrets/*.example and `npm run secrets:push`).
+secrets/*.env
 # The ports npm start used last in this checkout (tools/devPorts.ts).
 .dev-ports.json
