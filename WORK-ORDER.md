@@ -35,16 +35,12 @@ The markers on each line:
 
 ## Ready for an agent
 
-1. #4 Rejoining after a reload or a dropped connection · decide first · the owner agrees the plan in
-   `openspec/changes/add-rejoining/` (checked against #2's changes to the server's history and the
-   protocol) before anything is built.
-2. #12 More sound effects · decide first · which sounds, recorded in `docs/design.md`.
-3. #14 Level 1: a second level, reached by escaping Level 0 · decide first · an OpenSpec change
-   agreed with the owner (theme, moving between levels, multiplayer). The design can start now;
-   building waits for #4, which changes the same round code. Before #13, by the owner's choice.
-4. #15 Lo-fi effects that grow on deeper levels · needs #14 · decide first (which effects).
-5. #13 The creature in multiplayer · needs #4 · design first (an OpenSpec change); after #14, by the
-   owner's choice, and designed to work across levels.
+1. #13 The creature in multiplayer · design first (an OpenSpec change) · designed to work across
+   levels.
+2. #19 Local admin password: just "admin" on localhost · decide first · how `admin` becomes the
+   local password, and whether the lockout is off locally.
+3. #15 Lo-fi effects that grow on deeper levels · decide first (which effects, and how strong on
+   each level).
 
 ## Decisions waiting on a person
 
