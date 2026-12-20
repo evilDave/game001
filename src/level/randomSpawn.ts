@@ -1,5 +1,5 @@
 import type { Random } from '../random';
-import type { Facing, LevelDefinition } from './level';
+import { isFloorChar, type Facing, type LevelDefinition } from './level';
 
 /** The four ways to step from a cell to its neighbour, and which way each faces. */
 export const STEPS: { facing: Facing; dCol: number; dRow: number }[] = [
@@ -16,10 +16,7 @@ export const STEPS: { facing: Facing; dCol: number; dRow: number }[] = [
  */
 export function withRandomSpawn(def: LevelDefinition, random: Random): LevelDefinition {
   const grid = def.grid.map((line) => line.replaceAll('S', '.'));
-  const isOpen = (col: number, row: number) => {
-    const char = grid[row]?.[col];
-    return char !== undefined && char !== '#';
-  };
+  const isOpen = (col: number, row: number) => isFloorChar(grid[row]?.[col]);
   const candidates: { col: number; row: number }[] = [];
   grid.forEach((line, row) => {
     for (let col = 0; col < line.length; col++)

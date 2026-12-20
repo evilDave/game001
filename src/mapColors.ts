@@ -1,5 +1,5 @@
 import { MINIMAP_CONFIG } from './config/minimap';
-import type { LevelTheme } from './config/theme';
+import { floorCovering, wallCovering, type LevelTheme } from './config/theme';
 
 /** How a map colour is made from a covering's colour (MINIMAP_CONFIG.colors.floor and .wall). */
 export interface MapColorRule {
@@ -21,8 +21,8 @@ export interface MapColors {
  */
 export function mapColors(theme: LevelTheme): MapColors {
   const { textures } = theme;
-  const floor = textures.floorKind === 'lino' ? textures.lino : textures.carpet;
-  const wall = textures.wallKind === 'paint' ? textures.paint : textures.wallpaper;
+  const floor = floorCovering(textures);
+  const wall = wallCovering(textures);
   const { colors } = MINIMAP_CONFIG;
   return {
     floor: mapColor(floor.baseColor, colors.floor),

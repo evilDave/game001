@@ -58,6 +58,8 @@ export class EscapeRound implements RoundActions {
   private colliders = new Set<AbstractMesh>();
   private props: Prop[] = [];
   private propOfMesh = new Map<AbstractMesh, Prop>();
+  /** The doors to nowhere, and what looking closer at each says. */
+  private doorLines = new Map<AbstractMesh, string>();
   private keyProp: Prop | undefined;
   /** How far it is to walk to the key's object from each floor cell, metres (for its sounds). */
   private keyWalking = new Float64Array(0);
@@ -148,6 +150,7 @@ export class EscapeRound implements RoundActions {
     this.level = level;
     this.built = built;
     this.colliders = new Set(built.colliders);
+    this.doorLines = new Map(built.doors);
     this.random = random;
     this.placeProps(level, built);
     this.keyProp = this.makeKey(built);
@@ -222,7 +225,8 @@ export class EscapeRound implements RoundActions {
     this.minimap.update(creatureShown ? this.creature.location : undefined);
     this.updateKey(dt);
     this.hud.update(dt);
-    this.hud.showPrompt(active && this.aimedProp() !== undefined);
+    const aimed = active ? this.aimedMesh() : undefined;
+    this.hud.showPrompt(!!aimed && (this.propOfMesh.has(aimed) || this.doorLines.has(aimed)));
 
     if (this.door) {
       this.door.update(dt, this.camera);
@@ -355,7 +359,14 @@ export class EscapeRound implements RoundActions {
   /** Look closer at the object in the middle of the view (left click, or the touch button). */
   interact() {
     if (this.finished || !this.player.isActive) return;
-    const prop = this.aimedProp();
+    const mesh = this.aimedMesh();
+    const doorLine = mesh && this.doorLines.get(mesh);
+    if (doorLine) {
+      this.hud.showMessage(doorLine, GAME_CONFIG.messageSeconds);
+      this.effects.look.play();
+      return;
+    }
+    const prop = mesh && this.propOfMesh.get(mesh);
     if (!prop) return;
     if (prop === this.keyProp) {
       this.rules.lookedAtKey();
@@ -366,14 +377,17 @@ export class EscapeRound implements RoundActions {
     }
   }
 
-  /** The object in the middle of the view, if it is within reach and not behind a wall. */
-  private aimedProp(): Prop | undefined {
+  /**
+   * The object or door in the middle of the view, if it is within reach and not behind a wall
+   * (or the wall itself, which is neither).
+   */
+  private aimedMesh(): AbstractMesh | undefined {
     const ray = this.camera.getForwardRay(GAME_CONFIG.interactReachMetres);
     const hit = this.scene.pickWithRay(
       ray,
-      (mesh) => this.propOfMesh.has(mesh) || this.colliders.has(mesh),
+      (mesh) => this.propOfMesh.has(mesh) || this.doorLines.has(mesh) || this.colliders.has(mesh),
     );
-    return hit?.pickedMesh ? this.propOfMesh.get(hit.pickedMesh) : undefined;
+    return hit?.pickedMesh ?? undefined;
   }
 
   private placeProps(level: Level, built: BuiltLevel) {

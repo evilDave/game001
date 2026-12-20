@@ -123,8 +123,9 @@ round ends, across every level. It SHALL NOT be shown during play.
 
 #### Scenario: Across levels
 
-- **WHEN** a game takes four minutes on Level 0, including the move on, and three on Level 1
-- **THEN** the end screen shows a time of seven minutes, with each level's time under it
+- **WHEN** a game takes four minutes on Level 0, including the move on, three on Level 1,
+  including the move on, and five on Level 2
+- **THEN** the end screen shows a time of twelve minutes, with each level's time under it
 
 ### Requirement: Finding the key opens the exit for everyone
 

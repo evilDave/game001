@@ -7,6 +7,7 @@
  *   .  floor
  *   L  floor with a ceiling light above it
  *   d  floor with a dead ceiling light above it: the panel is there, but gives no light
+ *   H  shelving, floor to ceiling: solid like a wall, but drawn as shelves full of boxes
  *   S  floor where the player starts (exactly one per level)
  *
  * Row 0 is the north edge of the map. Cells outside the grid count as walls.
@@ -15,6 +16,7 @@
 import { DEFAULT_THEME, type LevelTheme } from '../config/theme';
 import { deepMerge, type DeepPartial } from '../deepMerge';
 import type { ChairRow } from './chairs';
+import type { WallDoor } from './doors';
 
 export type Facing = 'north' | 'east' | 'south' | 'west';
 
@@ -34,6 +36,8 @@ export interface LevelDefinition {
    * grid rather than in it, as a row sits on a cell's edge and faces one way.
    */
   chairRows?: ChairRow[];
+  /** Doors to nowhere, each flat against the wall along one edge of a floor cell. */
+  doors?: WallDoor[];
 }
 
 export interface GridPosition {
@@ -53,13 +57,22 @@ export interface Level {
   /** Ceiling light panels that give no light. */
   deadLights: GridPosition[];
   chairRows: ChairRow[];
+  /** shelving[row][col] is true where the cell is shelving (solid, as a wall is). */
+  shelving: boolean[][];
+  doors: WallDoor[];
   spawn: GridPosition & { facing: Facing };
   /** The full theme: the level's theme (DEFAULT_THEME by default) with this map's changes. */
   theme: LevelTheme;
 }
 
 const FLOOR_CHARS = new Set(['.', 'L', 'd', 'S']);
-const KNOWN_CHARS = new Set(['#', ...FLOOR_CHARS]);
+const SHELVING_CHAR = 'H';
+const KNOWN_CHARS = new Set(['#', SHELVING_CHAR, ...FLOOR_CHARS]);
+
+/** Whether a grid character is a cell the player can stand in. */
+export function isFloorChar(char: string | undefined): boolean {
+  return char !== undefined && FLOOR_CHARS.has(char);
+}
 
 /** Parse `def` into a level, looking and sounding as `theme` (the level's) with def's changes. */
 export function parseLevel(def: LevelDefinition, theme: LevelTheme = DEFAULT_THEME): Level {
@@ -68,6 +81,7 @@ export function parseLevel(def: LevelDefinition, theme: LevelTheme = DEFAULT_THE
   if (rows === 0 || cols === 0) throw new Error(`Level "${def.name}": the grid is empty`);
 
   const floor: boolean[][] = [];
+  const shelving: boolean[][] = [];
   const lights: GridPosition[] = [];
   const deadLights: GridPosition[] = [];
   let spawn: GridPosition | undefined;
@@ -76,6 +90,7 @@ export function parseLevel(def: LevelDefinition, theme: LevelTheme = DEFAULT_THE
     if (line.length !== cols) {
       throw new Error(`Level "${def.name}": row ${row} has ${line.length} cells, expected ${cols}`);
     }
+    shelving.push([...line].map((char) => char === SHELVING_CHAR));
     floor.push(
       [...line].map((char, col) => {
         if (!KNOWN_CHARS.has(char)) {
@@ -104,6 +119,8 @@ export function parseLevel(def: LevelDefinition, theme: LevelTheme = DEFAULT_THE
     lights,
     deadLights,
     chairRows: def.chairRows ?? [],
+    shelving,
+    doors: def.doors ?? [],
     spawn: { ...spawn, facing: def.spawnFacing },
     theme: deepMerge(theme, def.theme),
   };
@@ -111,6 +128,11 @@ export function parseLevel(def: LevelDefinition, theme: LevelTheme = DEFAULT_THE
 
 export function isFloor(level: Level, col: number, row: number): boolean {
   return level.floor[row]?.[col] ?? false;
+}
+
+/** Whether the cell is shelving: solid, but drawn as shelves rather than wall. */
+export function isShelving(level: Level, col: number, row: number): boolean {
+  return level.shelving[row]?.[col] ?? false;
 }
 
 /** World-space x/z of a cell's centre. North (row 0) is +z; east (higher col) is +x. */

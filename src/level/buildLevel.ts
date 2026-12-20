@@ -5,22 +5,33 @@ import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
-import { cellCenter, isFloor, type Facing, type GridPosition, type Level } from './level';
+import {
+  cellCenter,
+  isFloor,
+  isShelving,
+  type Facing,
+  type GridPosition,
+  type Level,
+} from './level';
 import { BakedLighting } from './lighting';
 import { chairRowKind, chairRowPlacement, chairRowSize } from './chairs';
+import { doorKind, doorPlacement } from './doors';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import {
+  createBlockworkTexture,
   createCarpetTexture,
   createCeilingTexture,
+  createConcreteTexture,
   createLinoTexture,
   createPaintTexture,
+  createShelvingTexture,
   createWallWearTexture,
   createWallpaperTexture,
   type CornerKind,
   type WallWear,
   type WearRect,
 } from '../textures';
-import type { LevelTheme } from '../config/theme';
+import { floorCovering, wallCovering, type LevelTheme } from '../config/theme';
 import { RENDERING_CONFIG } from '../config/rendering';
 import { color3 } from '../color';
 import type { Random } from '../random';
@@ -122,18 +133,30 @@ export class LevelMaterials {
   /** Dead light panels: dull, giving no light. */
   readonly deadPanels: StandardMaterial;
   readonly wear: WallWear;
+  private shelvingMaterial: StandardMaterial | undefined;
 
-  constructor(scene: Scene, theme: LevelTheme, cellSize: number, ceilingHeight: number) {
+  constructor(
+    private readonly scene: Scene,
+    private readonly theme: LevelTheme,
+    cellSize: number,
+    private readonly ceilingHeight: number,
+  ) {
     const { textures } = theme;
-    this.floor =
-      textures.floorKind === 'lino'
-        ? surfaceMaterial('lino', createLinoTexture(scene, textures.lino), scene)
-        : surfaceMaterial('carpet', createCarpetTexture(scene, textures.carpet), scene);
+    this.floor = {
+      carpet: () => surfaceMaterial('carpet', createCarpetTexture(scene, textures.carpet), scene),
+      lino: () => surfaceMaterial('lino', createLinoTexture(scene, textures.lino), scene),
+      concrete: () =>
+        surfaceMaterial('concrete', createConcreteTexture(scene, textures.concrete), scene),
+    }[textures.floorKind]();
     this.ceiling = surfaceMaterial('ceiling', createCeilingTexture(scene, textures.ceiling), scene);
-    this.walls =
-      textures.wallKind === 'paint'
-        ? surfaceMaterial('paint', createPaintTexture(scene, textures.paint, ceilingHeight), scene)
-        : surfaceMaterial('wallpaper', createWallpaperTexture(scene, textures.wallpaper), scene);
+    this.walls = {
+      wallpaper: () =>
+        surfaceMaterial('wallpaper', createWallpaperTexture(scene, textures.wallpaper), scene),
+      paint: () =>
+        surfaceMaterial('paint', createPaintTexture(scene, textures.paint, ceilingHeight), scene),
+      blockwork: () =>
+        surfaceMaterial('blockwork', createBlockworkTexture(scene, textures.blockwork), scene),
+    }[textures.wallKind]();
     this.wear = createWallWearTexture(scene, textures.wallWear, cellSize, ceilingHeight);
     // The ambient texture multiplies the lit colour, so the wear darkens and tints the wallpaper.
     this.walls.ambientTexture = this.wear.texture;
@@ -143,6 +166,16 @@ export class LevelMaterials {
     this.deadPanels = new StandardMaterial('dead-light-panel', scene);
     this.deadPanels.disableLighting = true;
     this.deadPanels.emissiveColor = color3(theme.lighting.panel.deadColor);
+  }
+
+  /** The faces of shelving cells: made the first time a map of the level has any. */
+  get shelving(): StandardMaterial {
+    this.shelvingMaterial ??= surfaceMaterial(
+      'shelving',
+      createShelvingTexture(this.scene, this.theme.textures.shelving, this.ceilingHeight),
+      this.scene,
+    );
+    return this.shelvingMaterial;
   }
 }
 
@@ -176,10 +209,15 @@ export interface LevelLook {
 }
 
 export interface BuiltLevel {
-  /** Meshes the player collides with: the walls (one per chunk) and the rows of chairs. */
+  /**
+   * Meshes the player collides with: the walls and the shelving (one each per chunk) and the
+   * rows of chairs.
+   */
   colliders: Mesh[];
-  /** Every wall face without chairs in front of it, in no particular order. */
+  /** Every plain wall face, without chairs in front of it or a door on it, in no particular order. */
   wallFaces: WallFace[];
+  /** The doors to nowhere, each with what looking closer at it says. */
+  doors: Map<Mesh, string>;
   /** The level's lighting, for lighting objects placed in it. */
   lighting: BakedLighting;
   /** Makes the level's objects, in its theme. */
@@ -204,16 +242,23 @@ export function buildLevel(
 
   const up = new Vector3(0, 1, 0);
   const down = new Vector3(0, -1, 0);
-  const fm = (textures.floorKind === 'lino' ? textures.lino : textures.carpet).metresPerRepeat;
+  const fm = floorCovering(textures).metresPerRepeat;
   const cm = textures.ceiling.metresPerRepeat;
   const painted = textures.wallKind === 'paint';
-  const wm = (painted ? textures.paint : textures.wallpaper).metresPerRepeat;
-  // Paint covers the wall's height once; wallpaper repeats up it as along it.
+  const wm = wallCovering(textures).metresPerRepeat;
+  // Paint covers the wall's height once; wallpaper and blockwork repeat up it as along it.
   const wallV = (fv: number) => (painted ? fv : (fv * h) / wm);
+  // Shelving, like paint, covers the height once.
+  const sm = textures.shelving.metresPerRepeat;
 
   const chunks = new Map<
     string,
-    { floor: SurfaceBuilder; ceiling: SurfaceBuilder; walls: SurfaceBuilder }
+    {
+      floor: SurfaceBuilder;
+      ceiling: SurfaceBuilder;
+      walls: SurfaceBuilder;
+      shelving: SurfaceBuilder;
+    }
   >();
   const chunkFor = (col: number, row: number) => {
     const key = `${Math.floor(col / chunkSizeCells)},${Math.floor(row / chunkSizeCells)}`;
@@ -223,6 +268,7 @@ export function buildLevel(
         floor: new SurfaceBuilder(lighting),
         ceiling: new SurfaceBuilder(lighting),
         walls: new SurfaceBuilder(lighting),
+        shelving: new SurfaceBuilder(lighting),
       };
       chunks.set(key, chunk);
     }
@@ -230,7 +276,9 @@ export function buildLevel(
   };
   const wallFaces: WallFace[] = [];
   // Wall faces with a row of chairs in front: the crack never opens there, out of reach.
+  // Nor on a door to nowhere.
   const chairWalls = new Set(level.chairRows.map((c) => `${c.col},${c.row},${c.side}`));
+  const doorWalls = new Set(level.doors.map((d) => `${d.col},${d.row},${d.side}`));
   const sideOf = (out: Step): Facing =>
     out[1] < 0 ? 'north' : out[1] > 0 ? 'south' : out[0] > 0 ? 'east' : 'west';
 
@@ -266,17 +314,32 @@ export function buildLevel(
       ];
       for (const { a, b, n: normal, out, along } of sides) {
         if (isFloor(level, col + out[0], row + out[1])) continue;
+        const start = new Vector3(a[0], 0, a[1]);
+        const end = new Vector3(b[0], 0, b[1]);
         // Distance along the wall in world units, so wallpaper lines up between cells.
-        const ua = (normal.x !== 0 ? a[1] : a[0]) / wm;
-        const ub = (normal.x !== 0 ? b[1] : b[0]) / wm;
+        const along0 = normal.x !== 0 ? a[1] : a[0];
+        const along1 = normal.x !== 0 ? b[1] : b[0];
+        if (isShelving(level, col + out[0], row + out[1])) {
+          // The front of a stack of shelving: no wear, and never the crack's wall.
+          chunk.shelving.add(
+            start,
+            end.subtract(start),
+            new Vector3(0, h, 0),
+            n,
+            bakedLighting.wallRows,
+            normal,
+            (fu, fv) => [(along0 + (along1 - along0) * fu) / sm, fv],
+          );
+          continue;
+        }
+        const ua = along0 / wm;
+        const ub = along1 / wm;
         const back: Step = [-along[0], -along[1]];
         const rect: WearRect = materials.wear.rect(
           cornerAt(level, col, row, back, out),
           cornerAt(level, col, row, along, out),
           Math.floor(random() * textures.wallWear.variantsPerCornerPair),
         );
-        const start = new Vector3(a[0], 0, a[1]);
-        const end = new Vector3(b[0], 0, b[1]);
         chunk.walls.add(
           start,
           end.subtract(start),
@@ -287,7 +350,8 @@ export function buildLevel(
           (fu, fv) => [ua + (ub - ua) * fu, wallV(fv)],
           (fu, fv) => [rect.u0 + (rect.u1 - rect.u0) * fu, rect.v0 + (rect.v1 - rect.v0) * fv],
         );
-        if (!chairWalls.has(`${col},${row},${sideOf(out)}`)) {
+        const face = `${col},${row},${sideOf(out)}`;
+        if (!chairWalls.has(face) && !doorWalls.has(face)) {
           wallFaces.push({ floorCenter: Vector3.Center(start, end), normal });
         }
       }
@@ -310,6 +374,13 @@ export function buildLevel(
       walls.checkCollisions = true;
       meshes.push(walls);
       colliders.push(walls);
+    }
+    if (!chunk.shelving.isEmpty) {
+      const shelving = chunk.shelving.build(`shelving-${key}`, scene);
+      shelving.material = materials.shelving;
+      shelving.checkCollisions = true;
+      meshes.push(shelving);
+      colliders.push(shelving);
     }
   }
 
@@ -361,9 +432,22 @@ export function buildLevel(
     colliders.push(box);
   }
 
+  // Doors to nowhere, flat against their walls (which already collide), lit like the objects.
+  const doors = new Map<Mesh, string>();
+  if (level.doors.length > 0) {
+    const kind = doorKind(level.theme.doors);
+    for (const door of level.doors) {
+      const { x, z, yaw } = doorPlacement(level, door);
+      const mesh = look.props.create(kind, x, z, yaw, lighting).mesh;
+      meshes.push(mesh);
+      doors.set(mesh, kind.message);
+    }
+  }
+
   return {
     colliders,
     wallFaces,
+    doors,
     lighting,
     props: look.props,
     dispose: () => {

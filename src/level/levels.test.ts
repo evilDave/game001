@@ -19,8 +19,8 @@ const cup: PropKind = {
 };
 
 describe('levels', () => {
-  it('starts with Level 0 and has Level 1 after it', () => {
-    expect(LEVELS.map((l) => l.name)).toEqual(['Level 0', 'Level 1']);
+  it('starts with Level 0, then Level 1, then Level 2', () => {
+    expect(LEVELS.map((l) => l.name)).toEqual(['Level 0', 'Level 1', 'Level 2']);
   });
 
   it('gives Level 0 exactly the default theme and map settings', () => {
@@ -49,8 +49,8 @@ describe('levels', () => {
     }
   });
 
-  it('has the creature on Level 0 only', () => {
-    expect(LEVELS.map((l) => l.creature)).toEqual([true, false]);
+  it('has the creature on Levels 0 and 2, not on Level 1', () => {
+    expect(LEVELS.map((l) => l.creature)).toEqual([true, false, true]);
   });
 
   it('wins on the last level and moves on before it', () => {
