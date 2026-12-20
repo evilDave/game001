@@ -29,6 +29,8 @@ export class PlayerController {
   private moveInput = { forward: 0, strafe: 0 };
   /** True while something else moves the camera (being pulled into the light): no walking. */
   private held = false;
+  /** How far the player walked in the last update, metres. */
+  private movedMetres = 0;
 
   constructor(
     scene: Scene,
@@ -106,6 +108,14 @@ export class PlayerController {
   }
 
   /** Where the player stands: x and z in world space, metres. */
+  /**
+   * How far the player actually walked in the last update, metres (along the floor, after walls
+   * stopped them): for their footsteps.
+   */
+  get lastMoveMetres(): number {
+    return this.movedMetres;
+  }
+
   get position(): { x: number; z: number } {
     return { x: this.body.position.x, z: this.body.position.z };
   }
@@ -133,6 +143,7 @@ export class PlayerController {
 
   /** Advance the player by dt seconds. */
   update(dt: number) {
+    this.movedMetres = 0;
     if (this.held) return;
     if (this.isActive) {
       const forward =
@@ -144,9 +155,11 @@ export class PlayerController {
         const cos = Math.cos(this.yaw);
         const move = new Vector3(sin * forward + cos * strafe, 0, cos * forward - sin * strafe);
         move.normalize().scaleInPlace(PLAYER_CONFIG.walkSpeed * dt);
+        const { x, z } = this.body.position;
         if (dev.walkThroughWalls) this.body.position.addInPlace(move);
         else this.body.moveWithCollisions(move);
         this.body.position.y = PLAYER_CONFIG.eyeHeight / 2;
+        this.movedMetres = Math.hypot(this.body.position.x - x, this.body.position.z - z);
       }
     }
     this.syncCamera();

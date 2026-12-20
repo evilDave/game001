@@ -19,6 +19,46 @@ export const ESCAPE_CONFIG = {
   pullPower: 2.5,
   /** How close to the wall the pull ends, metres (just beyond the camera's near clip). */
   stopDistanceMetres: 0.1,
+  /**
+   * The sound of the crack of light appearing (design decision 42): one deep, distant whump, under
+   * a faint high shimmer that swells in and fades away, from no direction. Not heard by a player
+   * joining a round whose crack is already open.
+   */
+  crackSound: {
+    /** Time after the crack appears before it is heard, seconds (after the key's pickup sound). */
+    delaySeconds: 1,
+    /** Overall loudness, 0 to 1. */
+    volume: 0.5,
+    /**
+     * The whump: a low tone falling in pitch (Hz from and to), and a rumble of noise through a
+     * low-pass filter (cutoff Hz, Q), both dying away over decaySeconds.
+     */
+    whump: {
+      startHz: 70,
+      endHz: 32,
+      toneGain: 0.9,
+      rumbleCutoffHz: 180,
+      rumbleQ: 0.7,
+      rumbleGain: 0.7,
+      decaySeconds: 1.2,
+    },
+    /**
+     * The shimmer: two slightly detuned high tones (Hz, and how far apart, cents) with a flutter
+     * in their loudness (times a second, and depth 0 to 1), swelling in over attackSeconds and
+     * fading over releaseSeconds. Its pitch is where the escape tune's swell ends.
+     */
+    shimmer: {
+      hz: 1760,
+      detuneCents: 9,
+      gain: 0.05,
+      flutterHz: 7,
+      flutterDepth: 0.35,
+      attackSeconds: 1.2,
+      releaseSeconds: 1.8,
+    },
+    /** Length of the stored noise the rumble is cut from, seconds. */
+    noiseSeconds: 1.5,
+  },
   /** The crack opening into a doorway of light. */
   open: {
     /** Width it opens to, metres. */

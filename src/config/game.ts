@@ -14,6 +14,38 @@ export const GAME_CONFIG = {
   interactReachMetres: 5.4,
   /** How long a message about an object stays on screen, seconds. */
   messageSeconds: 2.5,
+  /**
+   * The quiet sound of looking closer at an ordinary object (design decision 42): it is picked up
+   * and put back, a short, soft rustle and then a small dull tap. The key has its own pickup sound.
+   */
+  lookSound: {
+    /** Overall loudness, 0 to 1. */
+    volume: 0.35,
+    /** Random change in pitch each time, as a share, 0 to 1. */
+    pitchVariation: 0.1,
+    /**
+     * The rustle as it is handled: noise through a band-pass filter (centre Hz, Q), swelling in
+     * over attackSeconds and dying away over decaySeconds.
+     */
+    rustle: { bandHz: 2600, bandQ: 0.8, gain: 0.5, attackSeconds: 0.02, decaySeconds: 0.14 },
+    /**
+     * The tap as it is put down, delaySeconds after the rustle starts: a click of low-passed noise
+     * (cutoff Hz, Q) and a short, low knock (a sine falling from bodyStartHz to bodyEndHz).
+     */
+    tap: {
+      delaySeconds: 0.25,
+      cutoffHz: 1100,
+      q: 0.7,
+      gain: 0.8,
+      decaySeconds: 0.035,
+      bodyStartHz: 240,
+      bodyEndHz: 170,
+      bodyGain: 0.35,
+      bodyDecaySeconds: 0.06,
+    },
+    /** Length of the stored noise it is cut from, seconds. */
+    noiseSeconds: 0.5,
+  },
   /** How close the player has to walk to the crack of light to escape, metres (to its centre). */
   exitReachMetres: 0.45,
   text: {

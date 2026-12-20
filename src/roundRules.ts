@@ -14,8 +14,11 @@ export interface RoundActions {
   setKeyQuietly(holds: boolean): void;
   /** The key's object vanishes (its glitch and sounds stop with it). */
   removeKeyObject(): void;
-  /** The crack of light appears on wall face `wall` (an index into the built level's wallFaces). */
-  openExit(wall: number): void;
+  /**
+   * The crack of light appears on wall face `wall` (an index into the built level's wallFaces),
+   * with its sound; without `appearing` it is already open (a round joined under way), silently.
+   */
+  openExit(wall: number, appearing?: boolean): void;
   /** How many wall faces the crack could appear on. */
   readonly wallCount: number;
   /** How long the round has been played, seconds. */
