@@ -39,14 +39,14 @@ working.
 
 When a player's connection ends without them leaving on purpose (a reload, a lost connection, a
 suspended page), their place in the game SHALL be held for a set time, the same for host and
-guests (60 seconds to start with). Meanwhile they count as in the game, the others are told they
+guests (5 minutes to start with). Meanwhile they count as in the game, the others are told they
 lost connection, and their name cannot be taken.
 
 #### Scenario: Guest's connection drops
 
 - **WHEN** a guest's connection drops during a round
 - **THEN** the other players see a notice that the guest lost connection
-- **AND** the guest's figure stays where it stood
+- **AND** the guest's figure stays where it stood, sunk into the floor and flickering
 
 #### Scenario: Name of an away player
 
@@ -60,9 +60,12 @@ lost connection, and their name cannot be taken.
 
 ### Requirement: Coming back after a reload
 
-A page reloaded while its player's place is held SHALL go straight back into the game, without
-the start screen and without asking the host. A new page or another browser tab SHALL NOT take
-the place.
+The browser SHALL remember its player's place in a game. A page of that browser opened while the
+place is held (a reload, a new tab, or the browser closed and opened again) SHALL go straight
+back into the game, without the start screen and without asking the host, host and guest alike.
+Another browser or device SHALL NOT take the place. If a second tab of the browser takes the
+place while the first is still in the game, the first SHALL be told the game was opened in
+another tab.
 
 #### Scenario: Guest reloads
 
@@ -70,14 +73,33 @@ the place.
 - **THEN** they are back in the same game within a few seconds, without the host being asked
 - **AND** the other players see a notice that the guest is back
 
-#### Scenario: Another tab
+#### Scenario: Browser closed and opened again
 
-- **WHEN** a player opens the game in a second tab while their first tab is away
-- **THEN** the second tab shows the start screen, not the game
+- **WHEN** a guest closes the browser during a round and opens the game again within the hold time
+- **THEN** they are back in the same game, without the host being asked
+
+#### Scenario: Host's browser closed and opened again
+
+- **WHEN** the host closes the browser during a round and opens the game again within the hold
+  time
+- **THEN** the host is back in the same game, with the same invite code and the same guests
+
+#### Scenario: Another tab of the same browser
+
+- **WHEN** a player in a game opens the game in a second tab of the same browser
+- **THEN** the second tab goes into the game
+- **AND** the first tab shows that the game was opened in another tab
+
+#### Scenario: Another browser
+
+- **WHEN** someone opens the game in a different browser
+- **THEN** it shows the start screen, not the game
 
 ### Requirement: Reconnecting by itself
 
-When a player's connection drops while their page stays open, the game SHALL try to reconnect by
+A connection that has died without closing (no answer to the game's regular heartbeat) SHALL
+count as dropped, and so SHALL the browser saying it has gone offline. When a player's
+connection drops while their page stays open, the game SHALL try to reconnect by
 itself until the hold time ends, showing "Reconnecting…" and holding the player still. If it
 cannot, the player SHALL see the screen saying the connection was lost.
 
@@ -151,3 +173,51 @@ leaves on purpose ends the game.
 - **WHEN** a guest chooses "Leave game"
 - **THEN** they see the start screen
 - **AND** the others see at once that the guest left
+
+### Requirement: The host sees who is playing
+
+The host's pause screen SHALL list every player in the game, the host first, each with whether
+they are connected or away (with how long their place is still held), and whether they are
+inside without a key, inside with a key, or out. It SHALL also list the players asking to join,
+with Yes and No. The list SHALL stay current while the pause screen is open. Guests SHALL NOT see
+it.
+
+#### Scenario: Host opens the pause screen
+
+- **WHEN** the host presses Esc during a round with two guests, one of them away
+- **THEN** the pause screen lists the host and both guests, the away guest marked "away" with the
+  time left
+
+#### Scenario: Someone asks to join
+
+- **WHEN** a player asks to join while the host's pause screen is open
+- **THEN** they appear in the list with Yes and No, and answering there lets them in or not
+
+### Requirement: The host can kick, ban and move guests
+
+From the list, the host SHALL be able to kick a guest, ban a guest from the game, bring a guest
+beside the host, and go to a guest. Kicking and banning SHALL take a second click, and SHALL work
+for a guest who is away. A kicked guest leaves at once and may ask to join again. A banned guest
+leaves at once, and SHALL be refused by that game from then on without the host being asked.
+Moving SHALL be offered only for a guest who is connected and inside.
+
+#### Scenario: Host kicks an away guest
+
+- **WHEN** the host kicks a guest who is away
+- **THEN** the others see the guest leave
+- **AND** if the guest's browser comes back, they are told their place in the game has gone
+
+#### Scenario: Host bans a guest
+
+- **WHEN** the host bans a guest, and that guest asks to join the same game again
+- **THEN** they are refused without the host being asked, told the host has not let them back
+
+#### Scenario: Bring a guest to the host
+
+- **WHEN** the host chooses "Bring to me" for a guest
+- **THEN** the guest is moved to open floor beside the host, and told the host brought them
+
+#### Scenario: Host goes to a guest
+
+- **WHEN** the host chooses "Go to them" for a guest
+- **THEN** the host is moved beside the guest

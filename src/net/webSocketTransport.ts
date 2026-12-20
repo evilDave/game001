@@ -1,6 +1,8 @@
 import {
   GAME_SOCKET_PATH,
+  HEARTBEAT,
   PROTOCOL_VERSION,
+  SHARED_RULES,
   SOCKET_PARAMS,
   type ClientMessage,
   type ServerMessage,
@@ -9,9 +11,18 @@ import { MULTIPLAYER_CONFIG } from '../config/multiplayer';
 import type { ConnectionEnd, ConnectRequest, Transport } from './transport';
 
 /** Server messages after which the server closes the connection, having said why. */
-const FINAL_MESSAGES = new Set<ServerMessage['type']>(['refused', 'removed', 'game-over']);
+const FINAL_MESSAGES = new Set<ServerMessage['type']>([
+  'refused',
+  'removed',
+  'game-over',
+  'replaced',
+]);
 
-/** A connection to the game server over one WebSocket. */
+/**
+ * A connection to the game server over one WebSocket. While open it sends the heartbeat
+ * (SHARED_RULES.heartbeatSeconds); a ping that nothing answers within heartbeatTimeoutSeconds
+ * means the connection has died quietly, and it ends as `lost`.
+ */
 export class WebSocketTransport<P> implements Transport<P> {
   private readonly socket: WebSocket;
   private readonly messageListeners: ((message: ServerMessage<P>) => void)[] = [];
@@ -21,6 +32,11 @@ export class WebSocketTransport<P> implements Transport<P> {
   private endReason: ConnectionEnd | undefined;
   private ended = false;
   private readonly connectTimer: ReturnType<typeof setTimeout>;
+  private heartbeatTimer: ReturnType<typeof setInterval> | undefined;
+  /** When anything was last heard from the server, milliseconds (performance.now()). */
+  private lastHeard = 0;
+  /** When the oldest ping not yet answered was sent, or undefined if none is waiting. */
+  private pingWaiting: number | undefined;
 
   constructor(request: ConnectRequest) {
     this.socket = new WebSocket(socketUrl(request));
@@ -30,6 +46,11 @@ export class WebSocketTransport<P> implements Transport<P> {
     this.socket.addEventListener('open', () => {
       this.opened = true;
       clearTimeout(this.connectTimer);
+      this.lastHeard = performance.now();
+      this.heartbeatTimer = setInterval(
+        () => this.heartbeat(),
+        SHARED_RULES.heartbeatSeconds * 1000,
+      );
     });
     this.socket.addEventListener('message', (event) => this.receive(event.data));
     this.socket.addEventListener('close', () => {
@@ -57,8 +78,31 @@ export class WebSocketTransport<P> implements Transport<P> {
     this.finish('closed');
   }
 
+  /**
+   * Send the heartbeat, or end the connection if a ping has gone unanswered too long. Only an
+   * unanswered ping counts, as a hidden page's timers may run late.
+   */
+  private heartbeat(): void {
+    const now = performance.now();
+    if (this.pingWaiting !== undefined && this.lastHeard >= this.pingWaiting) {
+      this.pingWaiting = undefined;
+    }
+    if (
+      this.pingWaiting !== undefined &&
+      now - this.pingWaiting > SHARED_RULES.heartbeatTimeoutSeconds * 1000
+    ) {
+      this.finish('lost');
+      return;
+    }
+    if (!this.isOpen) return;
+    this.socket.send(HEARTBEAT.ping);
+    this.pingWaiting ??= now;
+  }
+
   private receive(data: unknown): void {
     if (this.ended || typeof data !== 'string') return;
+    this.lastHeard = performance.now();
+    if (data === HEARTBEAT.pong) return;
     let message: ServerMessage<P>;
     try {
       message = JSON.parse(data) as ServerMessage<P>;
@@ -78,6 +122,7 @@ export class WebSocketTransport<P> implements Transport<P> {
     if (this.ended) return;
     this.ended = true;
     clearTimeout(this.connectTimer);
+    clearInterval(this.heartbeatTimer);
     this.socket.close();
     for (const listener of this.endListeners) listener(why);
   }
@@ -93,6 +138,7 @@ function socketUrl(request: ConnectRequest): string {
   else {
     url.searchParams.set(SOCKET_PARAMS.join, request.code);
     url.searchParams.set(SOCKET_PARAMS.browser, request.browserId);
+    if (request.secret !== undefined) url.searchParams.set(SOCKET_PARAMS.rejoin, request.secret);
   }
   return url.toString();
 }

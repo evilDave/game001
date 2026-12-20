@@ -40,6 +40,11 @@ export const ADMIN_CONFIG = {
     /** Column headings of a game's players; the last columns hold the Remove and Block buttons. */
     playerColumns: ['Name', 'Address', 'Role', 'Joined', '', ''],
     roles: { host: 'Host', guest: 'Guest' },
+    /**
+     * After the role of a player who is away (their place held after a reload or a lost
+     * connection). {seconds} becomes how long the place is still held, whole seconds.
+     */
+    away: 'away, {seconds} s left',
     /** Heading of the players waiting for the host's answer. */
     waiting: 'Waiting for the host',
     /** The last column holds the Block buttons. */
@@ -106,12 +111,20 @@ export const ADMIN_CONFIG = {
       host: 'Host',
       /** What happened to a player, before their name. */
       events: { accepted: 'Joined', refused: 'Refused', left: 'Left', removed: 'Removed' },
-      /** Why a player was refused (a Refusal); any other reason is shown as it is. */
+      /**
+       * Why a player was refused (a Refusal), or removed (by the host); any other reason is shown
+       * as it is.
+       */
       refusals: {
         'host-said-no': 'the host said no',
         full: 'the game was full',
         'name-taken': 'name taken',
         blocked: 'blocked',
+        'place-gone': 'came back after their place had gone',
+        banned: 'banned by the host',
+        /** Why a player was removed: by the host (kicked), or banned by the host. */
+        host: 'by the host',
+        'host-ban': 'banned by the host',
       } as Record<string, string>,
       noRounds: 'No rounds.',
       round: 'Round {number}:',

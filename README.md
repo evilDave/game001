@@ -54,6 +54,27 @@ To check the server is up, open the game server address from that line (block 0:
 To try a game with several players, open the game in two or more browser windows on the same
 machine. Single-player works without the server.
 
+**Coming back.** A player whose connection ends without leaving on purpose keeps their place for
+5 minutes (`awayHoldSeconds` in [shared/protocol.ts](shared/protocol.ts)): reloading, or closing
+the browser and opening the game again, puts them straight back into their game. The place belongs
+to the browser (it is kept in `localStorage`), so the newest tab takes it over. To play two players
+on one computer, use two Chrome profiles (`game001-host` and `game001-guest`) or a private window,
+not two tabs:
+
+```bash
+open -na "Google Chrome" --args --profile-directory=game001-host http://localhost:5173/
+```
+
+DevTools' Network "Offline" setting drops a player's connection (the game sees the browser go
+offline, and a heartbeat finds connections that die quietly). To try a place running out without
+waiting 5 minutes, lower `awayHoldSeconds` locally and do not commit it. Wrong or out-of-date
+places count as wrong codes, so trying many from one machine locks it out of joining for 10
+minutes, like typing wrong codes.
+
+**The host's list.** On the host's pause screen, under the invite code, the host sees every player
+(connected or away, with or without a key, or out) and those asking to join, and can kick, ban
+(for this game only) or move a guest.
+
 ## The admin page
 
 The owner watches and controls the game server from the admin page at `/admin` (locally
@@ -80,7 +101,9 @@ page keeps the password only until its tab is closed. On Cloudflare the password
 - **New games**: whether new games may be started, with a button to switch that off or on. While
   it is off, starting a game is refused; running games carry on and can still take players.
 - **Running games**: each game's invite code and start time, its players (name, network address,
-  host or guest, when they joined) and anyone waiting for the host's answer.
+  host or guest, when they joined) and anyone waiting for the host's answer. A player whose
+  connection dropped is marked "away", with how long their place is still held; a game whose host
+  is away is still running.
 - **Blocked addresses**: the block list.
 - **History by person**: one row for each person who hosted or visited a game, told apart by a
   random identifier their browser keeps and sends when it starts or joins a game, so a renamed
@@ -97,9 +120,10 @@ does nothing.
 
 - **Stop game**: everyone in it sees "The game was stopped.", and its code stops working.
 - **Remove** a player: a guest is told they were removed and the others see them leave; removing
-  the host ends the game.
+  the host ends the game. Removing an away player ends their held place, so they cannot come back
+  without asking again.
 - **Block address**, beside any player or waiting player: that address can no longer start or
-  join a game, and everyone connected from it is removed. **Unblock** in the block list undoes it.
+  join a game, and everyone connected from it is removed, held places included. **Unblock** in the block list undoes it.
   Blocks are kept until undone.
 
 **Privacy.** A game's history, with its names, addresses and browser identifiers, is

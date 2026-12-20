@@ -15,12 +15,13 @@ out briefly to come straight back into the same game.
 
 - **A player who drops out keeps their place for a while.** This covers a reload, a lost
   connection or a suspended page, for a guest or the host. The place is held for a configurable
-  time, 60 seconds to start with. The player keeps their name, colour, number, key and whether
-  they are out. The others are told the player lost connection, and the player's figure stands
-  still where it was.
+  time, 5 minutes to start with (**Amended** 19 December 2026: was 60 seconds). The player keeps their name, colour, number, key and whether
+  they are out. The others are told the player lost connection, and the player's figure stays
+  where it was, sunk into the floor and flickering as if about to fade out.
 - **Coming back in time puts the player straight back in, without asking the host.** This works
-  after a reload (the page remembers its place in the game) and after a dropped connection
-  (the game retries by itself, showing "Reconnecting…"). The player is back where they were,
+  after a reload, a closed tab or a closed browser (the browser remembers its place in the game,
+  **Amended**: it was the tab) and after a dropped connection (the game retries by itself,
+  showing "Reconnecting…"). A heartbeat finds a connection that has died quietly. The player is back where they were,
   with the round as the host knows it.
 - **Not back in time means gone, as today.** A guest has left: the others are told and their
   key passes on as now. Coming back then asks the host again, with the code already filled in.
@@ -30,12 +31,16 @@ out briefly to come straight back into the same game.
   guest is held on a "Waiting for the host…" screen with a button to leave the game. When the
   host comes back, the host's round wins: every guest is refreshed from the host's state.
 - **A host who reloads continues the same round.** The host's page keeps the round in that
-  browser tab's storage as it changes: the map, the keys, who is out, the clock, and where the
+  browser's storage as it changes: the map, the keys, who is out, the clock, and where the
   host stood. After a reload the round carries on.
 - **Leaving on purpose is immediate.** The new "Leave game" button, or cancelling while waiting
   for the host, leaves at once with no place held.
 - **The admin page shows a player who is away**, and can remove them or stop their game as
   before.
+- **The host sees a list of the players** on the pause screen, each connected or away, inside
+  with or without a key, or out, and the players asking to join. From it the host can kick or
+  ban a guest (this game only), bring a guest to them, or go to a guest. (**Added** 19 December
+  2026, at the owner's request after trying the first part.)
 - **BREAKING (message protocol):** new messages and fields between the game and the server.
   `PROTOCOL_VERSION` goes up, so pages open from before the deploy are told to reload.
 
@@ -59,8 +64,8 @@ None. The behaviour belongs to the three capabilities `add-multiplayer` introduc
 - `game-server-admin`: "See running games" shows away players, and "Remove a player" also covers
   a player who is away.
 
-These capabilities are created by `add-multiplayer`, which is not archived yet. It must be
-archived first, so that this change's deltas apply to its agreed specs.
+These capabilities were created by `add-multiplayer`, now archived, and `game-server-admin` was
+since extended by `add-admin-visitors` (#2). This change's deltas apply to those agreed specs.
 
 ## Impact
 
@@ -72,12 +77,13 @@ archived first, so that this change's deltas apply to its agreed specs.
   secret on `started` and `accepted`; the hold time; a new protocol version.
 - **Game:**
   - `src/net/`: retrying a lost connection;
-  - `src/multiplayer/session.ts` and `lobby.ts`: rejoining, the "Reconnecting…" and "Waiting for
+  - `src/multiplayer/session.ts` and `lobby.ts`: rejoining, the heartbeat, the "Reconnecting…" and "Waiting for
     the host…" screens, and leaving on purpose;
   - `src/multiplayer/referee.ts`, `sharedRound.ts` and `roundState.ts`: restoring a round and
     holding a player's place;
   - `src/main.ts`: saving and restoring the host's round, and refreshing guests;
-  - `src/config/multiplayer.ts`: texts and timings.
+  - `src/config/multiplayer.ts`: texts and timings;
+  - the host's list of players and its controls (new, on the pause screen).
 - **Admin page** (`src/admin/`, `shared/admin.ts`): an away marker.
 - **Docs:** `docs/design.md` (new decisions; decision 32's "leaving the page leaves the game"
   changes), `README.md` (multiplayer development), and the multiplayer specs on archive.

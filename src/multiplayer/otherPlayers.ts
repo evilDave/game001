@@ -22,6 +22,8 @@ export class OtherPlayers {
   private readonly figures = new Map<PlayerId, PlayerFigure>();
   /** Where each figure was drawn this frame, in its colour (for the maps). */
   readonly drawn: OtherOnMap[] = [];
+  /** When the figures were last placed, seconds. */
+  private lastUpdate: number | undefined;
 
   constructor(
     private readonly scene: Scene,
@@ -37,7 +39,7 @@ export class OtherPlayers {
   /**
    * Place every other player's figure for this frame, as seen by this player standing at
    * (viewX, viewZ). `players` is everyone in the game; a figure is made the first time a player's
-   * position arrives, and taken away once they have gone.
+   * position arrives, and taken away once they have gone. Those in `away` are shown as away.
    */
   update(
     now: number,
@@ -45,7 +47,10 @@ export class OtherPlayers {
     lighting: BakedLighting | undefined,
     viewX: number,
     viewZ: number,
+    away: ReadonlyMap<PlayerId, unknown>,
   ): void {
+    const dt = this.lastUpdate === undefined ? 0 : Math.max(0, now - this.lastUpdate);
+    this.lastUpdate = now;
     const time = now - MULTIPLAYER_CONFIG.drawDelaySeconds;
     this.drawn.length = 0;
     for (const [id, figure] of this.figures) {
@@ -65,6 +70,7 @@ export class OtherPlayers {
         figure = new PlayerFigure(this.scene, info.name, color);
         this.figures.set(id, figure);
       }
+      figure.setAway(away.has(id), dt);
       figure.place(pose, lighting, viewX, viewZ);
       // A hitbox this player is already inside (joining on the same spot, or both stepping into
       // the same place at once) lets them walk out; it stops them again once they are clear.

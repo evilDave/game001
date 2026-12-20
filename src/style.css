@@ -567,6 +567,50 @@ body.lobby-open #overlay {
   -webkit-user-select: text;
 }
 
+/* The host's list of players, on the pause screen: one line each, with the host's buttons. */
+#host-players {
+  margin: 0 0 1.2em;
+  max-height: 45vh;
+  overflow-y: auto;
+  cursor: default;
+}
+
+.host-list {
+  margin: 0.4em 0 0.8em;
+  padding: 0;
+  list-style: none;
+}
+
+.host-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4em 0.8em;
+  padding: 0.25em 0;
+}
+
+.host-list .swatch {
+  display: inline-block;
+  width: 0.8em;
+  height: 0.8em;
+  border-radius: 50%;
+}
+
+.host-list .status {
+  opacity: 0.75;
+}
+
+.host-list .play-button {
+  padding: 0.2em 0.7em;
+  font-size: 0.95rem;
+}
+
+.host-list .play-button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
 /* The host's notice that someone wants to join: over the game and over the pause screen. */
 #join-notice {
   position: fixed;

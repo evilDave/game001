@@ -1,7 +1,14 @@
-import { cleanName, SHARED_RULES, type PlayerInfo } from '../../shared/protocol';
+import {
+  cleanName,
+  HOST_ID,
+  SHARED_RULES,
+  type PlayerId,
+  type PlayerInfo,
+} from '../../shared/protocol';
 import { MULTIPLAYER_CONFIG } from '../config/multiplayer';
 import { browserId, saveName, savedName } from './identity';
 import { JoinNotice } from './joinNotice';
+import { forgetPlace, loadPlace, markPlaceAway, savePlace } from './place';
 import type { RoundMessage } from './roundMessages';
 import { Session, type SessionEnd, type SessionEvents } from './session';
 
@@ -17,8 +24,23 @@ const TEXT = MULTIPLAYER_CONFIG.text;
 export interface LobbyHooks {
   /** The host's game was created: start its round and enter it. */
   hostStarted(): void;
-  /** Host: what to send a newly accepted player, so they enter the round being played. */
-  welcome(): Extract<RoundMessage, { type: 'welcome' }>;
+  /**
+   * Host: what to send a newly accepted player, so they enter the round being played; or, with
+   * `returning`, what to send a guest who came back to their place, to bring them into line.
+   */
+  welcome(returning?: PlayerId): Extract<RoundMessage, { type: 'welcome' }>;
+  /**
+   * Host: back in the game after a reload, with nothing of the round in memory. Carry the round
+   * on, bringing every guest into line.
+   */
+  hostCameBack(): void;
+  /** Host: back in the game after a dropped connection: bring every guest into line. */
+  hostReconnected(): void;
+  /**
+   * This player's connection dropped and the game is trying to come back: stop their control
+   * (a screen says so).
+   */
+  holdStill(): void;
   /**
    * The host let this player in and sent the round: start it, ready to enter with a click or tap.
    */
@@ -33,6 +55,10 @@ export interface LobbyHooks {
   playerJoined(player: PlayerInfo): void;
   /** Another player left the game this player is in. */
   playerLeft(player: PlayerInfo): void;
+  /** Another player's connection dropped; their place is held. */
+  playerAway(player: PlayerInfo): void;
+  /** An away player is back. */
+  playerBack(player: PlayerInfo): void;
   /** Where another player in the game stands now. */
   pose: NonNullable<SessionEvents<RoundMessage>['pose']>;
   /** Host: a round message from a guest. */
@@ -43,8 +69,9 @@ export interface LobbyHooks {
 
 /**
  * Getting into a multiplayer game, and out of it: the start screen's name field and buttons, the
- * join screen, the waiting screen, the invite code on the host's pause screen, the host's join
- * notice, and the screen that says why a game ended.
+ * join screen, the waiting screen, the invite code and the Leave button on the pause screen, the
+ * host's join notice, coming back after a reload or a dropped connection, and the screen that
+ * says why a game ended.
  */
 export class Lobby {
   private readonly nameInput = element<HTMLInputElement>('mp-name');
@@ -57,8 +84,15 @@ export class Lobby {
   private readonly joinCode = element<HTMLInputElement>('join-code');
   private readonly joinError = element<HTMLElement>('join-error');
   private readonly waitingScreen = element<HTMLElement>('waiting-screen');
+  private readonly holdScreen = element<HTMLElement>('mp-hold-screen');
+  private readonly holdText = element<HTMLElement>('mp-hold-text');
   private readonly messageScreen = element<HTMLElement>('mp-message-screen');
   private readonly message = element<HTMLElement>('mp-message');
+  private readonly leaveChoice = element<HTMLElement>('mp-leave-choice');
+  /** Whether this guest is held on "Waiting for the host…" (see showWaitingForHost). */
+  private waitingForHost = false;
+  /** After the message screen's OK: the join screen with this code, or (if none) the start screen. */
+  private joinAfterMessage: string | undefined;
   private readonly invite = element<HTMLElement>('invite');
   private readonly inviteCode = element<HTMLElement>('invite-code');
   private readonly inviteCopied = element<HTMLElement>('invite-copied');
@@ -66,7 +100,7 @@ export class Lobby {
   private current: Session<RoundMessage> | undefined;
   private copiedTimer: ReturnType<typeof setTimeout> | undefined;
   private touchMode = false;
-  /** Set when leaving the page ended a game, so coming back to the page reloads it. */
+  /** Set when leaving the page closed the connection, so coming back to the page reloads it. */
   private leftOnPageHide = false;
 
   constructor(private readonly hooks: LobbyHooks) {
@@ -84,6 +118,8 @@ export class Lobby {
       ['waiting-cancel', TEXT.cancel],
       ['mp-message-ok', TEXT.ok],
       ['invite-copy', TEXT.copyLink],
+      ['mp-leave', TEXT.leaveGame],
+      ['mp-hold-leave', TEXT.leaveGame],
     ];
     for (const [id, text] of texts) element(id).textContent = text;
     this.joinCode.placeholder = TEXT.codePlaceholder;
@@ -105,8 +141,13 @@ export class Lobby {
     onClick('mp-message-ok', () => {
       this.showScreen(undefined);
       this.hooks.backToStart();
+      const code = this.joinAfterMessage;
+      this.joinAfterMessage = undefined;
+      if (code !== undefined) this.showJoinScreen(savedName(), code);
     });
     onClick('invite-copy', () => this.copyLink());
+    onClick('mp-leave', () => this.leaveGame());
+    onClick('mp-hold-leave', () => this.leaveGame());
     for (const input of [this.nameInput, this.joinName]) {
       input.addEventListener('click', (e) => e.stopPropagation());
     }
@@ -115,25 +156,79 @@ export class Lobby {
       this.askToJoin();
     });
 
-    // Leaving the page leaves the game. Without this a browser that keeps the page to come back
-    // to (its back/forward cache) also keeps the connection, and the others never hear of it.
+    // Leaving the page closes the connection, without leaving the game: the server holds the
+    // place, so a reload comes back to it (add-rejoining design.md decision 10). A player still asking to join
+    // has no place, and stops asking. Without this a browser that keeps the page to come back to
+    // (its back/forward cache) also keeps the connection, and the others never hear of it.
     window.addEventListener('pagehide', () => {
-      if (!this.current) return;
-      this.current.leave();
+      const session = this.current;
+      if (!session) return;
+      if (session.secret === undefined) {
+        session.leave();
+      } else {
+        session.drop();
+        markPlaceAway(session.secret, Date.now() + SHARED_RULES.awayHoldSeconds * 1000);
+      }
       this.current = undefined;
       this.leftOnPageHide = true;
     });
-    // Coming back to such a kept page: its game is gone, so start afresh.
+    // Coming back to such a kept page: reload it, which comes back to its place if still held.
     window.addEventListener('pageshow', (e) => {
       if (e.persisted && this.leftOnPageHide) location.reload();
     });
+  }
 
-    this.openInviteLink();
+  /**
+   * At start-up: come back to this browser's place in a game if it is still held (design.md
+   * decision 11), or else open an invite link if the page was opened from one.
+   */
+  begin(): void {
+    const place = loadPlace();
+    if (!place) {
+      this.openInviteLink();
+      return;
+    }
+    this.holdText.textContent = TEXT.rejoining;
+    this.showScreen(this.holdScreen);
+    const request = {
+      name: place.name,
+      start: false as const,
+      code: place.code,
+      browserId: browserId(),
+      secret: place.secret,
+    };
+    const holdUntil = place.until ?? Date.now() + SHARED_RULES.awayHoldSeconds * 1000;
+    const comingBack = { isHost: place.isHost, holdUntil };
+    let session: Session<RoundMessage>;
+    if (place.isHost) {
+      session = new Session(
+        request,
+        this.hostEvents(() => session, true),
+        comingBack,
+      );
+    } else {
+      session = new Session(
+        request,
+        this.guestEvents(() => session, true),
+        comingBack,
+      );
+    }
+    this.current = session;
   }
 
   /** The game this player is in, or is asking to join. */
   get session(): Session<RoundMessage> | undefined {
     return this.current;
+  }
+
+  /** Host: those asking to join, oldest first. */
+  get waitingToJoin(): readonly PlayerInfo[] {
+    return this.joinNotice.waiting;
+  }
+
+  /** Host: answer player `id`, who is asking to join (from the host's list of players). */
+  answerJoin(id: PlayerId, accept: boolean): void {
+    this.joinNotice.answerFor(id, accept);
   }
 
   /** Whether this player is in a multiplayer game. */
@@ -146,9 +241,33 @@ export class Lobby {
     this.joinNotice.setTouchMode(touch);
   }
 
-  /** Show the invite code on the pause screen, or hide it. Only ever shown to the host. */
-  showInvite(shown: boolean): void {
+  /**
+   * Guest: hold this player on "Waiting for the host…", with Leave game, while the host is away
+   * and must decide something (`waiting`); or let them go.
+   */
+  showWaitingForHost(waiting: boolean): void {
+    this.waitingForHost = waiting;
+    if (waiting) {
+      this.holdText.textContent = TEXT.waitingForHost;
+      this.showScreen(this.holdScreen);
+    } else if (!this.holdScreen.hidden && this.holdText.textContent === TEXT.waitingForHost) {
+      this.showScreen(undefined);
+    }
+  }
+
+  /** Back in the game after coming back: hide the hold screen, unless still waiting for the host. */
+  private backInGame(): void {
+    if (this.waitingForHost) this.showWaitingForHost(true);
+    else this.showScreen(undefined);
+  }
+
+  /**
+   * Show what the pause screen offers in a multiplayer game, or hide it: the invite code (only
+   * ever to the host) and the Leave button.
+   */
+  showOnPause(shown: boolean): void {
     const session = this.current;
+    this.leaveChoice.hidden = !shown || !session?.inGame;
     const visible = shown && session?.isHost === true && session.code !== undefined;
     this.invite.hidden = !visible;
     if (visible) {
@@ -200,33 +319,99 @@ export class Lobby {
     this.setStartEnabled(false);
     const session: Session<RoundMessage> = new Session(
       { name, start: true, browserId: browserId() },
-      {
-        started: () => {
-          this.startStatus.hidden = true;
-          this.setStartEnabled(true);
-          this.joinNotice.open((id, accept) => session.answer(id, accept));
-          this.hooks.hostStarted();
-          this.hooks.notice(this.touchMode ? TEXT.inviteHint.touch : TEXT.inviteHint.mouse);
-        },
-        joinRequest: (player) => this.joinNotice.add(player),
-        joinWithdrawn: (id) => this.joinNotice.remove(id),
-        ...this.playerEvents(),
-        playerJoined: (player) => {
-          session.fromHost(this.hooks.welcome(), player.id);
-          this.hooks.playerJoined(player);
-        },
-        fromPlayer: (from, message) => this.hooks.fromPlayer(from, message),
-        ended: (end) => {
-          this.setStartEnabled(true);
-          this.ended(session, end, this.startStatus);
-        },
-      },
+      this.hostEvents(() => session, false),
     );
     this.current = session;
   }
 
-  /** What host and guests alike hear about the other players in their game. */
-  private playerEvents(): SessionEvents<RoundMessage> {
+  /**
+   * What the host's session reports, and what follows. `comingBack` is set when the session
+   * comes back to the host's place after a reload.
+   */
+  private hostEvents(
+    session: () => Session<RoundMessage>,
+    comingBack: boolean,
+  ): SessionEvents<RoundMessage> {
+    return {
+      started: () => {
+        this.startStatus.hidden = true;
+        this.setStartEnabled(true);
+        this.keepPlace(session());
+        this.joinNotice.open((id, accept) => session().answer(id, accept));
+        this.hooks.hostStarted();
+        this.hooks.notice(this.touchMode ? TEXT.inviteHint.touch : TEXT.inviteHint.mouse);
+      },
+      joinRequest: (player) => this.joinNotice.add(player),
+      joinWithdrawn: (id) => this.joinNotice.remove(id),
+      ...this.playerEvents(session),
+      rejoined: () => {
+        this.keepPlace(session());
+        this.showScreen(undefined);
+        if (comingBack) {
+          comingBack = false;
+          this.joinNotice.open((id, accept) => session().answer(id, accept));
+          this.hooks.hostCameBack();
+        } else {
+          this.hooks.hostReconnected();
+        }
+      },
+      playerJoined: (player) => {
+        session().fromHost(this.hooks.welcome(), player.id);
+        this.hooks.playerJoined(player);
+      },
+      playerBack: (player) => {
+        this.hooks.notice(TEXT.playerBack.replace('{name}', player.name));
+        this.hooks.playerBack(player);
+        session().fromHost(this.hooks.welcome(player.id), player.id);
+      },
+      fromPlayer: (from, message) => this.hooks.fromPlayer(from, message),
+      ended: (end) => {
+        this.setStartEnabled(true);
+        this.ended(session(), end, this.startStatus);
+      },
+    };
+  }
+
+  /**
+   * What a guest's session reports, and what follows. The guest enters the round on the host's
+   * welcome, which comes once they are accepted, or once they are back after a reload
+   * (`comingBack`).
+   */
+  private guestEvents(
+    session: () => Session<RoundMessage>,
+    comingBack: boolean,
+  ): SessionEvents<RoundMessage> {
+    let entered = false;
+    return {
+      accepted: () => this.keepPlace(session()),
+      // Accepted, but the waiting screen stays until the host's welcome says what to play.
+      fromHost: (message) => {
+        if (entered) {
+          this.hooks.fromHost(message);
+        } else if (message.type === 'welcome') {
+          entered = true;
+          this.showScreen(undefined);
+          this.hooks.guestAccepted(message);
+        }
+      },
+      ...this.playerEvents(session),
+      rejoined: () => {
+        this.keepPlace(session());
+        if (entered) {
+          this.backInGame();
+          return;
+        }
+        // Back after a reload: the round comes with the host's welcome. If the host is away too,
+        // that waits for the host.
+        if (comingBack && session().away.has(HOST_ID))
+          this.holdText.textContent = TEXT.waitingForHost;
+      },
+      ended: (end) => this.ended(session(), end, this.joinError),
+    };
+  }
+
+  /** What host and guests alike hear about the other players in their game, and their own connection. */
+  private playerEvents(session: () => Session<RoundMessage>): SessionEvents<RoundMessage> {
     return {
       playerJoined: (player) => this.hooks.playerJoined(player),
       // The notice first, so one about what follows (a key passed on) shows after it.
@@ -234,8 +419,56 @@ export class Lobby {
         this.hooks.notice(TEXT.playerLeft.replace('{name}', player.name));
         this.hooks.playerLeft(player);
       },
+      playerAway: (player) => {
+        this.hooks.notice(TEXT.playerAway.replace('{name}', player.name));
+        this.hooks.playerAway(player);
+      },
+      playerBack: (player) => {
+        this.hooks.notice(TEXT.playerBack.replace('{name}', player.name));
+        this.hooks.playerBack(player);
+      },
       pose: (from, pose) => this.hooks.pose(from, pose),
+      reconnecting: (until) => {
+        const secret = session().secret;
+        if (secret !== undefined) markPlaceAway(secret, until);
+        this.holdText.textContent = TEXT.reconnecting;
+        this.showScreen(this.holdScreen);
+        this.showOnPause(false);
+        this.hooks.holdStill();
+      },
+      rejoined: () => {
+        this.keepPlace(session());
+        this.backInGame();
+      },
     };
+  }
+
+  /** Keep this browser's place in `session`'s game, to come back to it from any tab. */
+  private keepPlace(session: Session<RoundMessage>): void {
+    if (session.code === undefined || session.secret === undefined) return;
+    if (session.you === undefined) return;
+    savePlace({
+      code: session.code,
+      secret: session.secret,
+      isHost: session.isHost,
+      you: session.you,
+      name: session.players.get(session.you)?.name ?? savedName(),
+    });
+  }
+
+  /** Leave the game on purpose, at once, and go back to the start screen. */
+  private leaveGame(): void {
+    const session = this.current;
+    if (!session) return;
+    session.leave();
+    this.current = undefined;
+    this.waitingForHost = false;
+    if (session.secret !== undefined) forgetPlace(session.secret);
+    this.joinNotice.close();
+    this.showOnPause(false);
+    this.showScreen(undefined);
+    this.hooks.leftGame();
+    this.hooks.backToStart();
   }
 
   private setStartEnabled(enabled: boolean): void {
@@ -266,23 +499,9 @@ export class Lobby {
       return;
     }
     this.showScreen(this.waitingScreen);
-    let entered = false;
     const session: Session<RoundMessage> = new Session(
       { name, start: false, code, browserId: browserId() },
-      {
-        // Accepted, but the waiting screen stays until the host's welcome says what to play.
-        fromHost: (message) => {
-          if (entered) {
-            this.hooks.fromHost(message);
-          } else if (message.type === 'welcome') {
-            entered = true;
-            this.showScreen(undefined);
-            this.hooks.guestAccepted(message);
-          }
-        },
-        ...this.playerEvents(),
-        ended: (end) => this.ended(session, end, this.joinError),
-      },
+      this.guestEvents(() => session, false),
     );
     this.current = session;
   }
@@ -300,11 +519,24 @@ export class Lobby {
   private ended(session: Session<RoundMessage>, end: SessionEnd, before: HTMLElement): void {
     if (session !== this.current) return;
     this.current = undefined;
+    this.waitingForHost = false;
+    // A place taken over by another tab of this browser is that tab's now: keep it.
+    if (session.secret !== undefined && end.kind !== 'replaced') forgetPlace(session.secret);
     this.joinNotice.close();
-    this.showInvite(false);
-    if (session.inGame) {
+    this.showOnPause(false);
+    // A player who had a place: in the game, or coming back to it after a reload.
+    if (session.secret !== undefined) {
       this.hooks.leftGame();
-      this.message.textContent = endText(end);
+      const placeGone =
+        end.kind === 'refused' && (end.reason === 'place-gone' || end.reason === 'not-found');
+      if (placeGone) {
+        // Too late: a guest may ask to join again, with the code filled in; a host's game is over.
+        const guestCanAsk = !session.isHost && end.reason === 'place-gone';
+        this.message.textContent = guestCanAsk ? TEXT.placeGone : TEXT.gameOver;
+        this.joinAfterMessage = guestCanAsk ? session.code : undefined;
+      } else {
+        this.message.textContent = endText(end);
+      }
       this.showScreen(this.messageScreen);
       return;
     }
@@ -314,7 +546,7 @@ export class Lobby {
 
   /** Show one of the lobby's screens over the start screen, which is hidden meanwhile; or none. */
   private showScreen(screen: HTMLElement | undefined): void {
-    for (const s of [this.joinScreen, this.waitingScreen, this.messageScreen]) {
+    for (const s of [this.joinScreen, this.waitingScreen, this.holdScreen, this.messageScreen]) {
       s.hidden = s !== screen;
     }
     document.body.classList.toggle('lobby-open', screen !== undefined);
@@ -353,7 +585,9 @@ function endText(end: SessionEnd): string {
     case 'game-over':
       return end.reason === 'host-left' ? TEXT.hostLeft : TEXT.stopped;
     case 'removed':
-      return TEXT.removed;
+      return end.by === 'host' ? TEXT.removedByHost : TEXT.removed;
+    case 'replaced':
+      return TEXT.replaced;
     case 'connection':
       return end.why === 'unreachable'
         ? TEXT.notAvailable

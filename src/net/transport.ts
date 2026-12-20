@@ -7,8 +7,11 @@ import type { ClientMessage, ServerMessage } from '../../shared/protocol';
 export type ConnectRequest =
   /** Start a game. */
   | { name: string; start: true; browserId: string }
-  /** Ask to join the game with this invite code, as typed. */
-  | { name: string; start: false; code: string; browserId: string };
+  /**
+   * Ask to join the game with this invite code, as typed; or, with `secret`, come back to the
+   * place held for this player in it (after a reload or a dropped connection).
+   */
+  | { name: string; start: false; code: string; browserId: string; secret?: string };
 
 /**
  * Why a connection ended.

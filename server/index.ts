@@ -56,6 +56,8 @@ async function connect(request: Request, params: URLSearchParams, env: Env): Pro
     admission = await registry.startGame(address, { name, browserId });
     role = 'host';
   } else if (params.has(SOCKET_PARAMS.join)) {
+    // Coming back to a held place (with its secret) is checked as a join; the game checks the
+    // secret.
     admission = await registry.findGame(address, cleanCode(params.get(SOCKET_PARAMS.join) ?? ''));
     role = 'guest';
     browserId = params.get(SOCKET_PARAMS.browser) ?? '';
@@ -70,6 +72,8 @@ async function connect(request: Request, params: URLSearchParams, env: Env): Pro
   handOver.searchParams.set(CONNECT_PARAMS.name, name);
   handOver.searchParams.set(CONNECT_PARAMS.address, address);
   handOver.searchParams.set(CONNECT_PARAMS.browser, browserId);
+  const secret = params.get(SOCKET_PARAMS.rejoin);
+  if (secret !== null) handOver.searchParams.set(CONNECT_PARAMS.secret, secret);
   return env.GAMES.getByName(admission.code).fetch(
     new Request(handOver, { headers: { Upgrade: 'websocket' } }),
   );

@@ -1,4 +1,4 @@
-import type { PlayerId, PlayerInfo } from '../../shared/protocol';
+import { HOST_ID, type PlayerId, type PlayerInfo } from '../../shared/protocol';
 import { MULTIPLAYER_CONFIG } from '../config/multiplayer';
 import type { RoundActions, RoundRules } from '../roundRules';
 import { Referee } from './referee';
@@ -22,7 +22,15 @@ export interface SharedRoundHooks {
   changed(): void;
   /** The round is over for everyone. */
   over(ending: Ending): void;
+  /**
+   * Guest: this player did something the host must decide while the host is away: hold them on
+   * "Waiting for the host…" (`waiting` true), or let them go (false).
+   */
+  waitingForHost(waiting: boolean): void;
 }
+
+/** What a guest waits for the host to decide. */
+export type HostRequest = 'take-key' | 'escape' | 'bump';
 
 /**
  * The key and exit rules of a multiplayer round (plan decision 5), on every browser in the game.
@@ -37,6 +45,8 @@ export class SharedRound implements RoundRules {
   private session: Session<RoundMessage> | undefined;
   /** The name of everyone who has been in the game, kept to name players who have just left. */
   private readonly names = new Map<PlayerId, string>();
+  /** Guest: what this player is waiting on an away host to decide, if anything. */
+  private waiting: HostRequest | undefined;
 
   constructor(
     private readonly round: RoundActions,
@@ -45,18 +55,61 @@ export class SharedRound implements RoundRules {
 
   /**
    * A round has started in `session`, already built: a fresh one, or one under way that this
-   * player joins, as `snapshot` describes it.
+   * player joins or comes back to, as `snapshot` describes it. A round already built here can be
+   * started again from the host's snapshot, to bring it into line (add-rejoining design.md decision 8): this
+   * player's key follows the snapshot, quietly.
    */
   start(session: Session<RoundMessage>, snapshot?: RoundSnapshot): void {
     this.session = session;
     this.state.reset(snapshot);
     for (const player of session.players.values()) this.names.set(player.id, player.name);
-    if (session.isHost) this.referee.newRound(session.players.keys());
+    if (session.isHost) {
+      this.referee.restore(session.players.keys(), snapshot);
+      for (const id of session.away.keys()) this.referee.setAway(id, true);
+    }
     const wall = this.state.exitWall;
     if (wall !== undefined) {
       this.round.removeKeyObject();
       this.round.openExit(wall);
     }
+    const you = session.you;
+    this.round.setKeyQuietly(you !== undefined && this.state.holders.has(you));
+    this.hooks.changed();
+  }
+
+  /**
+   * Guest: the host is back, and has brought this round into line. Stop waiting, and if this
+   * player was waiting to go through the crack and is still in it, try again (reaching the crack
+   * only counts on arrival).
+   */
+  hostIsBack(): void {
+    const waited = this.waiting;
+    if (waited === undefined) return;
+    this.waiting = undefined;
+    this.hooks.waitingForHost(false);
+    if (waited === 'escape' && this.round.isAtExit) this.reachedExit();
+  }
+
+  /**
+   * Guest: whether a request to the host must wait, as the host is away; if so, hold this player
+   * on "Waiting for the host…" until the host is back (add-rejoining design.md decision 7).
+   */
+  mustWaitForHost(request: HostRequest): boolean {
+    const session = this.session;
+    if (!session || session.isHost || !session.away.has(HOST_ID)) return false;
+    this.waiting ??= request;
+    this.hooks.waitingForHost(true);
+    return true;
+  }
+
+  /** Guest: whether this player is waiting for an away host. */
+  get waitingForHost(): boolean {
+    return this.waiting !== undefined;
+  }
+
+  /** Host: player `id` is away (their place is held), or back. */
+  playerAway(id: PlayerId, away: boolean): void {
+    if (this.session?.isHost) this.referee.setAway(id, away);
     this.hooks.changed();
   }
 
@@ -75,7 +128,7 @@ export class SharedRound implements RoundRules {
     const session = this.session;
     if (!session || session.you === undefined) return;
     if (session.isHost) this.decide(this.referee.takeKey(session.you, this.round.wallCount));
-    else session.toHost({ type: 'take-key' });
+    else if (!this.mustWaitForHost('take-key')) session.toHost({ type: 'take-key' });
   }
 
   reachedExit(): void {
@@ -85,6 +138,8 @@ export class SharedRound implements RoundRules {
       this.hooks.notice(TEXT.needKey);
       return;
     }
+    // While the host is away, nobody can let the player out: wait, before the pull starts.
+    if (this.mustWaitForHost('escape')) return;
     // Only the host gives out keys, so a player holding one is sure to be let out: the pull
     // starts at once, and the host is told.
     this.round.escape();
