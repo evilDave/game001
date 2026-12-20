@@ -36,6 +36,11 @@ export class PlayerFigure {
   readonly hitbox: Mesh;
   /** Where the figure stands now. */
   private pose: Pose = { x: 0, z: 0, yaw: 0 };
+  /** How far the figure is sunk into the floor, metres (see setAway). */
+  private sunk = 0;
+  /** Seconds until the away figure's next flicker, and how long the current one has left. */
+  private untilFlicker = 0;
+  private flickerLeft = 0;
 
   constructor(
     private readonly scene: Scene,
@@ -116,6 +121,7 @@ export class PlayerFigure {
       head.diameterMetres / 2 - face.depthMetres / 4,
     );
 
+    this.material.alpha = 1;
     const body = Mesh.MergeMeshes(parts, true);
     if (body) {
       body.name = 'player-figure-body';
@@ -140,10 +146,33 @@ export class PlayerFigure {
     this.sign.parent = this.root;
   }
 
+  /**
+   * Show the player as away (their place held) or not, `dt` seconds after the last frame: away,
+   * the figure sinks into the floor and flickers; back, it rises out and stops flickering.
+   */
+  setAway(away: boolean, dt: number): void {
+    const { sinkMetres, sinkSeconds, opacity, flicker } = FIGURE.away;
+    const step = sinkSeconds > 0 ? (sinkMetres / sinkSeconds) * dt : sinkMetres;
+    this.sunk = away ? Math.min(sinkMetres, this.sunk + step) : Math.max(0, this.sunk - step);
+    if (!away) {
+      this.material.alpha = 1;
+      this.flickerLeft = 0;
+      return;
+    }
+    this.flickerLeft -= dt;
+    this.untilFlicker -= dt;
+    if (this.untilFlicker <= 0) {
+      this.flickerLeft = flicker.dipSeconds;
+      // Gaps at random, averaging meanGapSeconds.
+      this.untilFlicker = -Math.log(1 - Math.random()) * flicker.meanGapSeconds;
+    }
+    this.material.alpha = this.flickerLeft > 0 ? flicker.dipOpacity : opacity;
+  }
+
   /** Stand at `pose`, lit by `lighting` as seen from (viewX, viewZ), with the sign scaled for that distance. */
   place(pose: Pose, lighting: BakedLighting | undefined, viewX: number, viewZ: number): void {
     this.pose = pose;
-    this.root.position.set(pose.x, 0, pose.z);
+    this.root.position.set(pose.x, -this.sunk, pose.z);
     this.root.rotation.y = pose.yaw;
 
     // The light on the side of the figure facing the viewer, as the walls there are lit.

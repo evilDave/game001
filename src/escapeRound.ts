@@ -366,6 +366,15 @@ export class EscapeRound implements RoundActions {
     this.hud.showKey(true);
   }
 
+  setKeyQuietly(holds: boolean) {
+    this.hasKey = holds;
+    this.hud.showKey(holds);
+  }
+
+  get isAtExit(): boolean {
+    return this.atExit;
+  }
+
   get holdsKey(): boolean {
     return this.hasKey;
   }

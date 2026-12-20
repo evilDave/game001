@@ -40,12 +40,14 @@ import { SharedRound } from './multiplayer/sharedRound';
 import type { RoundRules } from './roundRules';
 import type { RoundSnapshot } from './multiplayer/roundState';
 import type { RoundMessage } from './multiplayer/roundMessages';
-import type { PlayerId } from '../shared/protocol';
+import type { PlayerId, Pose } from '../shared/protocol';
 import { hasLineOfSight } from './level/sight';
 import { OutScreen } from './multiplayer/outScreen';
 import { endingText, roundResult } from './multiplayer/ending';
 import type { Ending } from './multiplayer/roundState';
 import { formatTime } from './formatTime';
+import { loadHostRound, saveHostRound as storeHostRound } from './multiplayer/hostRound';
+import { HostPanel } from './multiplayer/hostPanel';
 import type { PlayerInfo } from '../shared/protocol';
 
 const canvas = document.getElementById('renderCanvas') as HTMLCanvasElement;
@@ -183,11 +185,7 @@ const round = new EscapeRound(
         showEnding(shared.state.ending);
         return;
       }
-      outScreen.show(true);
-      updateOutScreen();
-      devMenu.close();
-      releaseMouse();
-      leaveTouchPlay();
+      showOutScreen();
       return;
     }
     // Gone through the light: back to where they started, behind the win screen, as the
@@ -235,10 +233,27 @@ function updateOutScreen() {
   const session = lobby.session;
   if (session && outScreen.shown) outScreen.update(session.players, shared.state, session.you);
 }
+/** Out of a multiplayer round: wait for the others on the screen saying who is out. */
+function showOutScreen() {
+  outScreen.show(true);
+  updateOutScreen();
+  devMenu.close();
+  releaseMouse();
+  leaveTouchPlay();
+}
+/** Hold this player still: their control stops, and a screen over the game says why. */
+function holdStill() {
+  devMenu.close();
+  releaseMouse();
+  leaveTouchPlay();
+}
 /** A multiplayer round's key, exit and endings, decided by the host. */
 const shared = new SharedRound(round, {
   notice: (text) => hud.showMessage(text, MULTIPLAYER_CONFIG.noticeSeconds),
-  changed: () => updateOutScreen(),
+  changed: () => {
+    updateOutScreen();
+    saveHostRound();
+  },
   over: (ending) => {
     const session = lobby.session;
     if (session?.isHost) session.sendRoundResult(roundResult(ending, (id) => shared.nameOf(id)));
@@ -246,25 +261,31 @@ const shared = new SharedRound(round, {
     // A player being pulled into the light sees the ending once they are through.
     if (!round.isEscaping) showEnding(ending);
   },
+  waitingForHost: (waiting) => {
+    lobby.showWaitingForHost(waiting);
+    if (waiting) holdStill();
+  },
 });
 /** Show how a multiplayer round ended, as this player sees it. */
 function showEnding(ending: Ending) {
   const { title, detail } = endingText(ending, lobby.session?.you, (id) => shared.nameOf(id));
   endRound(title, detail, true);
 }
+// Host: keep the round as it is when the page goes, before the lobby (whose own listener is added
+// after this one) closes the connection.
+window.addEventListener('pagehide', () => saveHostRound());
 const lobby = new Lobby({
   hostStarted: () => {
     newMultiplayerRound();
     lobby.session?.sendRoundStarted();
     enterGame();
   },
-  welcome: () => ({
-    type: 'welcome',
-    map: seededMap!,
-    seconds: round.seconds,
-    stand: standBeside(level, { ...player.position, yaw: player.yawRadians }, othersStanding()),
-    round: shared.snapshot(),
-  }),
+  welcome: (returning) => welcomeMessage(returning),
+  hostCameBack: () => {
+    if (!carryOnHostRound()) startRoundForEveryone();
+  },
+  hostReconnected: () => refreshGuests(),
+  holdStill: () => holdStill(),
   guestAccepted: (welcome) => enterRound(welcome),
   leftGame: () => {
     outScreen.show(false);
@@ -290,6 +311,12 @@ const lobby = new Lobby({
     otherPoses.remove(p.id);
     shared.playerLeft(p.id);
   },
+  // An away player's figure stays where it stood (their last positions are kept), shown as away.
+  playerAway: (p) => shared.playerAway(p.id, true),
+  playerBack: (p) => {
+    poseSender.resend();
+    shared.playerAway(p.id, false);
+  },
   pose: (from, pose) => otherPoses.receive(from, pose, performance.now() / 1000),
   fromPlayer: (from, message) => {
     if (message.type === 'bump') bumps.guestWalkedInto(lobby.session!, from, message.into);
@@ -297,11 +324,91 @@ const lobby = new Lobby({
   },
   fromHost: (message) => {
     if (message.type === 'bumped') bumps.walkedIntoBy();
+    else if (message.type === 'teleport') broughtByHost(message.to);
     // The host started the next round.
     else if (message.type === 'welcome') enterRound(message);
     else shared.fromHost(message);
   },
 });
+/**
+ * Host: what to send a newly accepted player, so they enter the round being played; or, with
+ * `returning`, what to send a guest already in the game to bring them into line, standing where
+ * they were last heard from.
+ */
+function welcomeMessage(returning?: PlayerId): Extract<RoundMessage, { type: 'welcome' }> {
+  const lastPose = returning === undefined ? undefined : otherPoses.all.get(returning)?.at(-1);
+  const stand =
+    lastPose?.pose ??
+    standBeside(level, { ...player.position, yaw: player.yawRadians }, othersStanding());
+  return {
+    type: 'welcome',
+    map: seededMap!,
+    seconds: round.seconds,
+    stand,
+    round: shared.snapshot(),
+    ...(returning === undefined ? {} : { refresh: true }),
+  };
+}
+/** Guest: the host moved this player to `to` (add-rejoining design.md decision 17). */
+function broughtByHost(to: Pose) {
+  if (roundOver || escaping || shared.isOut) return;
+  player.reset(to);
+  poseSender.resend();
+  hud.showMessage(MULTIPLAYER_CONFIG.text.broughtByHost, MULTIPLAYER_CONFIG.noticeSeconds);
+}
+/** Where every other player stands, as last heard from, but `except`, and the host. */
+function standingExcept(except: PlayerId): { x: number; z: number }[] {
+  const standing: { x: number; z: number }[] = [player.position];
+  for (const [id, poses] of otherPoses.all) {
+    const latest = poses.at(-1);
+    if (latest && id !== except && !shared.state.escaped.has(id)) standing.push(latest.pose);
+  }
+  return standing;
+}
+/** `spot`, turned to face `toward` (forward is (sin yaw, cos yaw)), so a moved player sees who they were moved to. */
+function facing(spot: Pose, toward: { x: number; z: number }): Pose {
+  const dx = toward.x - spot.x;
+  const dz = toward.z - spot.z;
+  return dx === 0 && dz === 0 ? spot : { ...spot, yaw: Math.atan2(dx, dz) };
+}
+/** The host's list of players on the pause screen, and what its buttons do. */
+const hostPanel = new HostPanel({
+  kick: (id, ban) => lobby.session?.kick(id, ban),
+  bringHere: (id) => {
+    const session = lobby.session;
+    if (!session?.isHost) return;
+    const host = { ...player.position, yaw: player.yawRadians };
+    const to = facing(standBeside(level, host, standingExcept(id)), host);
+    session.fromHost({ type: 'teleport', to }, id);
+  },
+  goTo: (id) => {
+    const guest = otherPoses.all.get(id)?.at(-1)?.pose;
+    if (!guest || !lobby.session?.isHost) return;
+    const others = standingExcept(id).slice(1); // Not where the host stands now.
+    player.reset(facing(standBeside(level, guest, others), guest));
+    poseSender.resend();
+  },
+  answer: (id, accept) => lobby.answerJoin(id, accept),
+});
+/** When the host's list was last brought up to date, seconds (performance.now()). */
+let hostPanelShownAt = 0;
+/** Show the host's list on the pause screen, up to date, or hide it. */
+function updateHostPanel() {
+  const session = lobby.session;
+  const shown = started && !overlay.hidden && session?.isHost === true && session.inGame;
+  hostPanelShownAt = performance.now() / 1000;
+  hostPanel.show(
+    shown && session.you !== undefined
+      ? {
+          players: session.players,
+          you: session.you,
+          away: session.away,
+          round: shared.state,
+          waiting: lobby.waitingToJoin,
+        }
+      : undefined,
+  );
+}
 /** Where the other players inside the round stand now, as last heard from. */
 function othersStanding(): { x: number; z: number }[] {
   const standing: { x: number; z: number }[] = [];
@@ -317,25 +424,126 @@ function othersStanding(): { x: number; z: number }[] {
  * mouse: they click once more to enter. Let in after a round ended, they wait for the next one.
  */
 function enterRound(welcome: Extract<RoundMessage, { type: 'welcome' }>) {
+  if (welcome.refresh && seededMap !== undefined && sameMap(welcome.map, seededMap)) {
+    refreshRound(welcome);
+    return;
+  }
   roundOver = false;
   endScreen.hidden = true;
   newMultiplayerRound(welcome.map, welcome.seconds, welcome.round);
   otherPoses.clear();
   poseSender.resend();
   player.reset(welcome.stand);
-  if (welcome.round.ending) {
-    round.end();
-    endRound(MULTIPLAYER_CONFIG.text.ending.joinedAfter, undefined, true);
-  }
+  followHostRound(welcome.round, welcome.refresh === true);
+  shared.hostIsBack();
   refresh();
 }
 /**
- * Host: start the next round for everyone still in the game, on a fresh map. Each guest is sent
- * it, with a spot of their own beside the host.
+ * Guest: show this player the round as the host has it: the out screen if they are out, or how
+ * it ended. A player let in after the round ended is told so; one coming back (`returning`) sees
+ * its ending as the others did.
  */
-function playAgainTogether() {
+function followHostRound(snapshot: RoundSnapshot, returning: boolean) {
+  const you = lobby.session?.you;
+  if (snapshot.ending) {
+    if (roundOver) return;
+    round.end();
+    if (returning) showEnding(snapshot.ending);
+    else endRound(MULTIPLAYER_CONFIG.text.ending.joinedAfter, undefined, true);
+    return;
+  }
+  const out = you !== undefined && snapshot.escaped.includes(you);
+  if (out && !outScreen.shown && !escaping) showOutScreen();
+  else if (!out && outScreen.shown) outScreen.show(false);
+}
+/**
+ * Guest: the host's round, sent to bring this player into line with it (add-rejoining design.md decision 8),
+ * on the map this player already has: keep the world and where they stand, and take the round's
+ * clock and shared state.
+ */
+function refreshRound(welcome: Extract<RoundMessage, { type: 'welcome' }>) {
+  round.runClockFrom(welcome.seconds);
+  shared.start(lobby.session!, welcome.round);
+  followHostRound(welcome.round, true);
+  shared.hostIsBack();
+  refresh();
+}
+function sameMap(a: SeededMap, b: SeededMap): boolean {
+  return a.seed === b.seed && JSON.stringify(a.settings) === JSON.stringify(b.settings);
+}
+/** Host: bring every guest into line with the host's round (add-rejoining design.md decision 8). */
+function refreshGuests() {
   const session = lobby.session;
   if (!session?.isHost || !session.inGame) return;
+  for (const id of session.players.keys()) {
+    if (id !== session.you && !session.away.has(id)) session.fromHost(welcomeMessage(id), id);
+  }
+}
+/** When the multiplayer round being played began, milliseconds since 1970. */
+let roundStartedAt = 0;
+/** When the host's round was last saved, seconds (performance.now()). */
+let hostRoundSavedAt = 0;
+/**
+ * Host: keep the round in the browser (add-rejoining design.md decision 9), so a reload or reopening the game
+ * carries it on: on every decision, and as the host moves at most every saveSeconds.
+ */
+function saveHostRound() {
+  const session = lobby.session;
+  if (!session?.isHost || !session.inGame || !seededMap) return;
+  if (session.code === undefined || session.secret === undefined) return;
+  hostRoundSavedAt = performance.now() / 1000;
+  storeHostRound({
+    code: session.code,
+    secret: session.secret,
+    map: seededMap,
+    startedAt: roundStartedAt,
+    round: shared.snapshot(),
+    pose: { ...player.position, yaw: player.yawRadians },
+  });
+}
+/**
+ * Host, back after a reload with a round saved for this place: carry it on, on the same map, with
+ * the clock running from the round's real start, standing where the host stood, and bring every
+ * guest into line. Returns false if no readable round was saved (a new round is started instead).
+ * The round is not new, so the server is not told a round started.
+ */
+function carryOnHostRound(): boolean {
+  const session = lobby.session;
+  if (!session?.isHost || session.secret === undefined) return false;
+  const saved = loadHostRound(session.secret);
+  if (!saved || saved.code !== session.code) return false;
+  roundOver = false;
+  endScreen.hidden = true;
+  newMultiplayerRound(saved.map, (Date.now() - saved.startedAt) / 1000, saved.round);
+  otherPoses.clear();
+  poseSender.resend();
+  player.reset(saved.pose);
+  const you = session.you;
+  if (saved.round.ending) {
+    round.end();
+    showEnding(saved.round.ending);
+  } else if (you !== undefined && saved.round.escaped.includes(you)) {
+    showOutScreen();
+  }
+  refreshGuests();
+  refresh();
+  return true;
+}
+/**
+ * Host: start the next round for everyone still in the game, on a fresh map, and enter it. Each
+ * guest is sent it, with a spot of their own beside the host.
+ */
+function playAgainTogether() {
+  if (startRoundForEveryone()) enterGame();
+}
+/**
+ * Host: start a new round for everyone still in the game, on a fresh map, ready to enter with a
+ * click or tap. Each guest is sent it, with a spot of their own beside the host. Returns false if
+ * this player is not the host of a game.
+ */
+function startRoundForEveryone(): boolean {
+  const session = lobby.session;
+  if (!session?.isHost || !session.inGame) return false;
   roundOver = false;
   endScreen.hidden = true;
   newMultiplayerRound();
@@ -351,7 +559,8 @@ function playAgainTogether() {
     const map = seededMap!;
     session.fromHost({ type: 'welcome', map, seconds: 0, stand, round: shared.snapshot() }, id);
   }
-  enterGame();
+  refresh();
+  return true;
 }
 mpPlayAgain.textContent = MULTIPLAYER_CONFIG.text.ending.playAgain;
 mpEndWait.textContent = MULTIPLAYER_CONFIG.text.ending.waitForHost;
@@ -363,12 +572,14 @@ mpPlayAgain.addEventListener('click', (e) => {
 player.onCollide((mesh) => {
   const other = otherPlayers.playerOf(mesh);
   const session = lobby.session;
-  if (other !== undefined && session?.inGame) {
+  if (other !== undefined && session?.inGame && !shared.mustWaitForHost('bump')) {
     bumps.walkedInto(session, other, performance.now() / 1000);
   }
 });
 
 newRound();
+// Back into this tab's game after a reload, if its place is still held.
+lobby.begin();
 
 /** Show the start screen and play the hum to match whether the player is in the game. */
 function refresh() {
@@ -376,7 +587,8 @@ function refresh() {
   overlay.hidden = active || roundOver || escaping || outScreen.shown;
   playChoice.hidden = started;
   // The pause screen of a multiplayer game shows the host the invite code.
-  lobby.showInvite(started && !overlay.hidden);
+  lobby.showOnPause(started && !overlay.hidden);
+  updateHostPanel();
   if (active) hum.start();
   else if (!escaping) hum.pause();
   // The creature's and the key's sounds play through the hum's audio, so they pause with it.
@@ -446,6 +658,7 @@ function newMultiplayerRound(
 ) {
   newRound(seeded, false, shared);
   round.runClockFrom(seconds);
+  roundStartedAt = Date.now() - seconds * 1000;
   shared.start(lobby.session!, snapshot);
   started = true;
 }
@@ -522,7 +735,14 @@ engine.runRenderLoop(() => {
     const inside = new Map<PlayerId, PlayerInfo>();
     for (const [id, info] of session.players)
       if (!shared.state.escaped.has(id)) inside.set(id, info);
-    otherPlayers.update(performance.now() / 1000, inside, built?.lighting, view.x, view.z);
+    otherPlayers.update(
+      performance.now() / 1000,
+      inside,
+      built?.lighting,
+      view.x,
+      view.z,
+      session.away,
+    );
   }
   minimap.setOthers(otherPlayers.drawn);
   round.update(dt);
@@ -533,6 +753,19 @@ engine.runRenderLoop(() => {
   if (session?.inGame && started && !roundOver && !escaping && !shared.isOut) {
     const pose = { ...player.position, yaw: player.yawRadians };
     poseSender.update(dt, pose, (p) => session.sendPose(p));
+  }
+  if (
+    session?.isHost &&
+    performance.now() / 1000 - hostRoundSavedAt >= MULTIPLAYER_CONFIG.hostRound.saveSeconds
+  ) {
+    saveHostRound();
+  }
+  if (
+    session?.isHost &&
+    !overlay.hidden &&
+    performance.now() / 1000 - hostPanelShownAt >= MULTIPLAYER_CONFIG.hostList.refreshSeconds
+  ) {
+    updateHostPanel();
   }
   devLights.update(round.keyReadout);
   scene.render();

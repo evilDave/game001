@@ -67,6 +67,15 @@
         <button id="invite-copy" class="play-button" type="button"></button>
         <p id="invite-copied" class="status" hidden></p>
       </div>
+      <div id="host-players" hidden>
+        <p id="host-players-title" class="section-title"></p>
+        <ul id="host-players-list" class="host-list"></ul>
+        <p id="host-waiting-title" class="section-title" hidden></p>
+        <ul id="host-waiting-list" class="host-list"></ul>
+      </div>
+      <div id="mp-leave-choice" class="play-choice" hidden>
+        <button id="mp-leave" class="play-button" type="button"></button>
+      </div>
       <div id="enter-hints"></div>
       <button id="dev-button" type="button" hidden>Dev</button>
     </div>
@@ -98,6 +107,12 @@
       <p id="waiting-text" class="title"></p>
       <div class="play-choice">
         <button id="waiting-cancel" class="play-button" type="button"></button>
+      </div>
+    </div>
+    <div id="mp-hold-screen" class="screen lobby" hidden>
+      <p id="mp-hold-text" class="title"></p>
+      <div class="play-choice">
+        <button id="mp-hold-leave" class="play-button" type="button"></button>
       </div>
     </div>
     <div id="mp-message-screen" class="screen lobby" hidden>

@@ -1,6 +1,6 @@
 import type { PlayerId } from '../../shared/protocol';
 import { MULTIPLAYER_CONFIG } from '../config/multiplayer';
-import { RoundState, type Ending, type RoundEvent } from './roundState';
+import { RoundState, type Ending, type RoundEvent, type RoundSnapshot } from './roundState';
 
 /** A point on the floor, metres. */
 interface FloorPoint {
@@ -19,6 +19,11 @@ export class Referee {
   readonly state = new RoundState();
   /** Everyone in the game, inside the round or out of it. */
   private readonly players = new Set<PlayerId>();
+  /**
+   * Players whose connection dropped and whose place is held. They are still in the round, as
+   * they stand (inside or out), but keys are not copied to or from them by touch.
+   */
+  private readonly away = new Set<PlayerId>();
 
   /** `pickIndex(n)` picks a whole number from 0 to n - 1 (at random, unless testing). */
   constructor(
@@ -28,9 +33,23 @@ export class Referee {
 
   /** A new round, with `players` all inside and nobody holding a key. */
   newRound(players: Iterable<PlayerId>): void {
-    this.state.reset();
+    this.restore(players);
+  }
+
+  /**
+   * Carry on a round already under way, with `players` in the game and its state as `snapshot`
+   * describes (a host back after a reload). Without a snapshot, a new round.
+   */
+  restore(players: Iterable<PlayerId>, snapshot?: RoundSnapshot): void {
+    this.state.reset(snapshot);
     this.players.clear();
     for (const id of players) this.players.add(id);
+  }
+
+  /** Player `id` is away (their place is held), or back. */
+  setAway(id: PlayerId, away: boolean): void {
+    if (away) this.away.add(id);
+    else this.away.delete(id);
   }
 
   /** Player `id` came into the game: inside, without a key (or waiting, if the round is over). */
@@ -56,9 +75,9 @@ export class Referee {
     const { touchDistanceMetres } = MULTIPLAYER_CONFIG.key;
     const events: RoundEvent[] = [];
     for (const [from, a] of positions) {
-      if (!this.holdsKeyInside(from)) continue;
+      if (!this.holdsKeyInside(from) || this.away.has(from)) continue;
       for (const [to, b] of positions) {
-        if (!this.isInside(to) || this.state.holders.has(to)) continue;
+        if (!this.isInside(to) || this.state.holders.has(to) || this.away.has(to)) continue;
         if (Math.hypot(a.x - b.x, a.z - b.z) >= touchDistanceMetres || !clearLine(a, b)) continue;
         events.push(...this.decided([{ type: 'key-copied', from, to }]));
       }
@@ -95,6 +114,7 @@ export class Referee {
     if (!this.players.has(id)) return [];
     const wasHolderInside = this.holdsKeyInside(id);
     this.players.delete(id);
+    this.away.delete(id);
     this.state.forget(id);
     if (this.state.over || this.players.size === 0) return [];
     const inside = this.inside();

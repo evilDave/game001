@@ -9,6 +9,22 @@ export const MULTIPLAYER_CONFIG = {
   connection: {
     /** How long to wait for the server to answer before saying multiplayer is not available, seconds. */
     connectTimeoutSeconds: 8,
+    /**
+     * After a lost connection, how long before the first try to come back, seconds. Each later
+     * pause is twice the last, up to retryMaxSeconds. The game keeps trying until the place is no
+     * longer held (SHARED_RULES.awayHoldSeconds), except while the browser says it is offline.
+     */
+    retrySeconds: 2,
+    /** The longest pause between tries to come back, seconds. */
+    retryMaxSeconds: 15,
+  },
+  /** The host's round, kept in the browser so a reload or reopening the game carries it on. */
+  hostRound: {
+    /**
+     * The host's own position is saved at most this often, seconds. The round's decisions are
+     * saved as they are made.
+     */
+    saveSeconds: 1,
   },
   /** Where a newly accepted player appears: beside the host, on open floor in sight of them. */
   joinBeside: {
@@ -77,6 +93,28 @@ export const MULTIPLAYER_CONFIG = {
      * metres above the floor. It is taken each frame where the figure stands.
      */
     lightHeightMetres: 1.2,
+    /**
+     * A player who is away (their connection dropped, their place held): their figure looks stuck
+     * in the floor, sunk part way down, and flickers as if about to fade out. It rises out again
+     * when they are back.
+     */
+    away: {
+      /** How far the figure sinks into the floor, metres (the legs are about 0.85 m). */
+      sinkMetres: 0.7,
+      /** How long sinking all the way, or rising all the way out, takes, seconds. */
+      sinkSeconds: 1.2,
+      /** How see-through the figure is between flickers: its opacity, 0 to 1. */
+      opacity: 0.85,
+      /** The flicker: short dips in opacity at random moments. */
+      flicker: {
+        /** Average time between dips, seconds (they come at random). */
+        meanGapSeconds: 0.5,
+        /** How long each dip lasts, seconds. */
+        dipSeconds: 0.07,
+        /** The figure's opacity during a dip, 0 to 1. */
+        dipOpacity: 0.15,
+      },
+    },
   },
   /**
    * Players cannot walk through each other. Each has a hitbox the size of their figure's torso
@@ -171,6 +209,13 @@ export const MULTIPLAYER_CONFIG = {
     name: 'game001.multiplayer.name',
     /** The browser's own random identifier, so the admin can tell hosts apart (no other use). */
     browserId: 'game001.multiplayer.browserId',
+    /**
+     * This browser's place in a game (its code, secret, role, number and name), so any tab of
+     * the browser comes back to it (add-rejoining design.md decision 1).
+     */
+    place: 'game001.multiplayer.place',
+    /** The host's round: the map, its start, the referee and where the host stands. */
+    hostRound: 'game001.multiplayer.hostRound',
   },
   /** The address parameter of an invite link, holding the invite code. */
   joinLinkParam: 'join',
@@ -185,6 +230,13 @@ export const MULTIPLAYER_CONFIG = {
   noticeSeconds: 4,
   /** How long "Link copied" stays on the pause screen, seconds. */
   copiedSeconds: 2.5,
+  /** The host's list of players on the pause screen (add-rejoining design.md decisions 16 and 17). */
+  hostList: {
+    /** How often the list is brought up to date while it shows, seconds. */
+    refreshSeconds: 0.5,
+    /** Kick and Ban need a second click within this long, seconds. */
+    confirmSeconds: 3,
+  },
   text: {
     /** The start screen's multiplayer part. */
     heading: 'Play with friends',
@@ -224,6 +276,22 @@ export const MULTIPLAYER_CONFIG = {
     no: { mouse: 'No (N)', touch: 'No' },
     /** Over the game when another player leaves. {name} becomes their name. */
     playerLeft: '{name} left the game.',
+    /** Over the game when another player's connection drops, and when they are back. */
+    playerAway: '{name} lost connection…',
+    playerBack: '{name} is back.',
+    /** While this player's own connection is lost and the game tries to come back. */
+    reconnecting: 'Reconnecting…',
+    /** After a reload, while the page goes back into its game. */
+    rejoining: 'Rejoining…',
+    /** A guest who needs the host's answer while the host is away. */
+    waitingForHost: 'Waiting for the host…',
+    /** Leaving a multiplayer game on purpose (pause, reconnecting and waiting screens). */
+    leaveGame: 'Leave game',
+    /** Coming back too late: a guest (who then sees the join screen), and the host. */
+    placeGone: 'Your place in the game has gone.',
+    gameOver: 'The game is over.',
+    /** This tab's place was taken by another tab with the same place (a duplicated tab). */
+    replaced: 'This game was opened in another tab.',
     /** Notices over the game about keys and the crack. {name} becomes the other player's name. */
     keyFound: '{name} found the key. Look for the crack of light.',
     keyCopied: '{name} gave you a copy of the key.',
@@ -267,6 +335,32 @@ export const MULTIPLAYER_CONFIG = {
     hostLeft: 'The host left, so the game is over.',
     stopped: 'The game was stopped.',
     removed: 'You were removed from the game.',
+    /** When the host kicked or banned this player. */
+    removedByHost: 'The host removed you from the game.',
+    /** To a guest the host moved beside them. */
+    broughtByHost: 'The host brought you to them.',
+    /** The host's list of players on the pause screen. */
+    hostList: {
+      title: 'Players',
+      /** After the host's own name. */
+      you: ' (you)',
+      connected: 'connected',
+      /** {time} becomes how long the place is still held, as minutes:seconds. */
+      away: 'away, {time} left',
+      inside: 'inside, no key',
+      withKey: 'inside, has a key',
+      out: 'out',
+      /** Heading of the players asking to join, each with yes and no. */
+      waitingTitle: 'Asking to join',
+      yes: 'Yes',
+      no: 'No',
+      kick: 'Kick',
+      ban: 'Ban',
+      bringHere: 'Bring to me',
+      goTo: 'Go to them',
+      /** On Kick or Ban after the first click, until the second. */
+      confirm: 'Sure?',
+    },
     lost: 'The connection to the game was lost.',
     ok: 'OK',
     /** Told to a player whose copy of the game is older or newer than the server's. */
@@ -284,6 +378,8 @@ export const MULTIPLAYER_CONFIG = {
       busy: 'Too many games are running right now. Please try again later.',
       'too-many-tries': 'Too many tries from this connection. Please wait a while and try again.',
       blocked: 'You cannot play from this connection.',
+      'place-gone': 'Your place in the game has gone.',
+      banned: 'The host has not let you back into this game.',
     } satisfies Record<Refusal, string>,
   },
 };

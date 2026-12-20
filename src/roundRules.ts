@@ -7,6 +7,11 @@ import type { Random } from './random';
 export interface RoundActions {
   /** This player now holds a key: the key icon, and the pickup sound. */
   takeKey(): void;
+  /**
+   * This player holds a key, or not, as another player's browser says (a multiplayer round
+   * brought into line with the host's): the key icon only, with no sound.
+   */
+  setKeyQuietly(holds: boolean): void;
   /** The key's object vanishes (its glitch and sounds stop with it). */
   removeKeyObject(): void;
   /** The crack of light appears on wall face `wall` (an index into the built level's wallFaces). */
@@ -17,6 +22,8 @@ export interface RoundActions {
   readonly seconds: number;
   /** Whether this player holds a key. */
   readonly holdsKey: boolean;
+  /** Whether this player stands in the crack of light now. */
+  readonly isAtExit: boolean;
   /** Pull this player into the light: they leave the round. */
   escape(): void;
 }

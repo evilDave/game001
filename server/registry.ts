@@ -127,6 +127,14 @@ export class Registry extends DurableObject<Env> {
     return { ok: false, refused: 'not-found' };
   }
 
+  /**
+   * A player at `address` tried to come back to a place that is not held: counted as a wrong
+   * code, so places' secrets cannot be guessed.
+   */
+  wrongCode(address: string): void {
+    this.recordAttempt(address, 'wrongCodes');
+  }
+
   /** A game has ended: its code is free again. */
   gameEnded(code: string): void {
     this.sql.exec('DELETE FROM running_games WHERE code = ?', code);
@@ -276,8 +284,8 @@ export class Registry extends DurableObject<Env> {
   }
 
   /**
-   * Drop games whose object no longer has a host, in case one ended without saying so (when the
-   * server is updated, for example).
+   * Drop games whose object no longer has a host (connected, or with their place held), in case
+   * one ended without saying so (when the server is updated, for example).
    */
   private async forgetDeadGames(): Promise<void> {
     const codes = this.sql

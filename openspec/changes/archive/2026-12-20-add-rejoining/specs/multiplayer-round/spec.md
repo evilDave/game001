@@ -58,9 +58,16 @@ The round's clock SHALL keep running in real time while the host is away.
 
 ### Requirement: An away player is still in the round
 
-While a player is away, their figure SHALL stay where it stood. Keys SHALL NOT be copied to or from
+While a player is away, their figure SHALL stay where it stood, shown as away: sunk into the floor
+and flickering as if about to fade out. Keys SHALL NOT be copied to or from
 them by touch. If the round ends meanwhile, they count as they stand: out if they got out,
 abandoned if they were inside without a key when the last holder inside went through.
+
+#### Scenario: A player drops out
+
+- **WHEN** a player's connection drops during a round
+- **THEN** the others see their figure sink into the floor where it stood and flicker
+- **AND** when the player is back, the figure rises again and stops flickering
 
 #### Scenario: Holder walks past an away player
 

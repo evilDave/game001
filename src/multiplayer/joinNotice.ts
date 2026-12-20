@@ -48,7 +48,22 @@ export class JoinNotice {
   }
 
   add(player: PlayerInfo): void {
+    // Asked again (a host back after a dropped connection is told again of everyone waiting).
+    if (this.queue.some((p) => p.id === player.id)) return;
     this.queue.push(player);
+    this.show();
+  }
+
+  /** Those asking to join, oldest first. */
+  get waiting(): readonly PlayerInfo[] {
+    return this.queue;
+  }
+
+  /** Answer player `id`, from elsewhere than the notice (the host's list of players). */
+  answerFor(id: PlayerId, accept: boolean): void {
+    if (!this.queue.some((p) => p.id === id) || !this.answer) return;
+    this.queue = this.queue.filter((p) => p.id !== id);
+    this.answer(id, accept);
     this.show();
   }
 

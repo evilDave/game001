@@ -196,7 +196,7 @@ function gameCard(game: AdminGame): HTMLElement {
       game.players.map((p) => [
         p.name,
         address(p.address),
-        texts.roles[p.role],
+        roleText(p),
         when(p.joinedAt),
         removeButton(game, p),
         blockButton(p.address),
@@ -227,6 +227,14 @@ function stopButton(game: AdminGame): HTMLButtonElement {
     const body: AdminStop = { code: game.code };
     return act(ADMIN_ROUTES.stop, body, `${texts.stopped} ${game.code}.`);
   });
+}
+
+/** A player's role, and how long their place is still held if they are away. */
+function roleText(p: AdminPlayer): string {
+  const role = texts.roles[p.role];
+  if (p.awayUntil === undefined) return role;
+  const seconds = Math.max(0, Math.ceil((p.awayUntil - Date.now()) / 1000));
+  return `${role}, ${texts.away.replace('{seconds}', String(seconds))}`;
 }
 
 function removeButton(game: AdminGame, player: AdminPlayer): HTMLButtonElement {

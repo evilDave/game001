@@ -46,6 +46,11 @@ export interface AdminPlayer {
   role: 'host' | 'guest';
   /** When they joined (for the host, when they started the game), milliseconds since 1970. */
   joinedAt: number;
+  /**
+   * Set while the player is away (their connection ended and their place is held): when the
+   * place stops being held, milliseconds since 1970.
+   */
+  awayUntil?: number;
 }
 
 /** A player waiting for the host's answer. */
