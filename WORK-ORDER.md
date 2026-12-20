@@ -41,6 +41,9 @@ The markers on each line:
    local password, and whether the lockout is off locally.
 3. #15 Lo-fi effects that grow on deeper levels · decide first (which effects, and how strong on
    each level).
+4. #23 Level 2: a third level · design first (an OpenSpec change) · the theme and what makes it
+   stranger are the owner's choice. Its design can start now, but building it touches the level
+   config with #13 and #15, so build after those or check them first.
 
 ## Decisions waiting on a person
 
