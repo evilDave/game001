@@ -22,8 +22,10 @@ const TEXT = MULTIPLAYER_CONFIG.text;
 
 /** What the lobby asks of the rest of the game. */
 export interface LobbyHooks {
-  /** The host's game was created: start its round and enter it. */
-  hostStarted(): void;
+  /**
+   * The host's game was created: start its round, with the creature or without it, and enter it.
+   */
+  hostStarted(withCreature: boolean): void;
   /**
    * Host: what to send a newly accepted player, so they enter the round being played; or, with
    * `returning`, what to send a guest who came back to their place, to bring them into line.
@@ -76,6 +78,9 @@ export interface LobbyHooks {
 export class Lobby {
   private readonly nameInput = element<HTMLInputElement>('mp-name');
   private readonly startButton = element<HTMLButtonElement>('mp-start');
+  private readonly startWithoutButton = element<HTMLButtonElement>('mp-start-without');
+  /** Whether the game being started has the creature in its first round. */
+  private startWithCreature = true;
   private readonly joinButton = element<HTMLButtonElement>('mp-join');
   private readonly startStatus = element<HTMLElement>('mp-start-status');
   private readonly joinScreen = element<HTMLElement>('join-screen');
@@ -108,6 +113,7 @@ export class Lobby {
       ['mp-heading', TEXT.heading],
       ['mp-name-label', TEXT.nameLabel],
       ['mp-start', TEXT.startGame],
+      ['mp-start-without', TEXT.startGameWithoutCreature],
       ['mp-join', TEXT.joinGame],
       ['join-title', TEXT.joinTitle],
       ['join-name-label', TEXT.nameLabel],
@@ -134,7 +140,8 @@ export class Lobby {
         e.stopPropagation();
         action();
       });
-    onClick('mp-start', () => this.startGame());
+    onClick('mp-start', () => this.startGame(true));
+    onClick('mp-start-without', () => this.startGame(false));
     onClick('mp-join', () => this.showJoinScreen(this.nameInput.value, ''));
     onClick('join-back', () => this.closeJoinScreen());
     onClick('waiting-cancel', () => this.cancelJoin());
@@ -311,8 +318,9 @@ export class Lobby {
     return name;
   }
 
-  private startGame(): void {
+  private startGame(withCreature: boolean): void {
     if (this.current) return;
+    this.startWithCreature = withCreature;
     const name = this.takeName(this.nameInput, this.startStatus);
     if (!name) return;
     showText(this.startStatus, TEXT.starting);
@@ -338,7 +346,7 @@ export class Lobby {
         this.setStartEnabled(true);
         this.keepPlace(session());
         this.joinNotice.open((id, accept) => session().answer(id, accept));
-        this.hooks.hostStarted();
+        this.hooks.hostStarted(this.startWithCreature);
         this.hooks.notice(this.touchMode ? TEXT.inviteHint.touch : TEXT.inviteHint.mouse);
       },
       joinRequest: (player) => this.joinNotice.add(player),
@@ -472,7 +480,10 @@ export class Lobby {
   }
 
   private setStartEnabled(enabled: boolean): void {
-    this.startButton.disabled = this.joinButton.disabled = !enabled;
+    this.startButton.disabled =
+      this.startWithoutButton.disabled =
+      this.joinButton.disabled =
+        !enabled;
   }
 
   private showJoinScreen(name: string, code: string): void {

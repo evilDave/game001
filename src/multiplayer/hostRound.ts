@@ -1,5 +1,6 @@
 import type { Pose } from '../../shared/protocol';
 import { MULTIPLAYER_CONFIG } from '../config/multiplayer';
+import type { CreaturePlace } from '../creatureMind';
 import type { SeededMap } from '../level/maps';
 import type { RoundSnapshot } from './roundState';
 
@@ -19,6 +20,11 @@ export interface SavedHostRound {
   round: RoundSnapshot;
   /** Where the host stood. */
   pose: Pose;
+  /**
+   * Where the creature stood, if it is on this level (add-creature-to-multiplayer design.md
+   * decision 11).
+   */
+  creature?: CreaturePlace;
 }
 
 const KEY = MULTIPLAYER_CONFIG.storage.hostRound;
@@ -55,7 +61,27 @@ export function loadHostRound(secret: string): SavedHostRound | undefined {
     Array.isArray(round.levelTimes) &&
     Array.isArray(round.escaped) &&
     [pose?.x, pose?.z, pose?.yaw].every((n) => typeof n === 'number' && Number.isFinite(n));
-  return valid ? saved : undefined;
+  if (!valid) return undefined;
+  // A round left behind someone used to end as abandoned: it is now a win (add-creature-to-
+  // multiplayer design.md decision 13).
+  const ending = round.ending as unknown as { outcome: string; seconds: number } | undefined;
+  if (ending && ending.outcome !== 'won' && ending.outcome !== 'caught') {
+    const old = ending as { seconds: number; escaped?: number[]; abandoned?: number[] };
+    round.ending = {
+      outcome: 'won',
+      seconds: old.seconds,
+      levelTimes: round.levelTimes,
+      escaped: old.escaped,
+      caught: round.caught,
+      abandoned: old.abandoned,
+    };
+  }
+  // A creature that cannot be read is left where it starts.
+  const creature = saved.creature;
+  const creatureValid = [creature?.x, creature?.z, creature?.yaw, creature?.walked].every(
+    (n) => typeof n === 'number' && Number.isFinite(n),
+  );
+  return creatureValid ? saved : { ...saved, creature: undefined };
 }
 
 /** Forget the round saved for the place with `secret` (left, or the game is over). */

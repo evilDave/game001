@@ -10,6 +10,7 @@ import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
 import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder';
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
+import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
 import type { Pose } from '../../shared/protocol';
 import { MULTIPLAYER_CONFIG } from '../config/multiplayer';
 import type { BakedLighting } from '../level/lighting';
@@ -23,13 +24,18 @@ const SIGN = MULTIPLAYER_CONFIG.nameSign;
  * torso, arms and a head with a dark visor showing which way it faces), in a colour of its own,
  * with the player's name on a sign above it that always turns to face the viewer (reading
  * backwards from behind them). The figure takes the level's light where it stands, so it is
- * darker in the dark stretches. An invisible hitbox, the torso's size from the floor to the
- * shoulders, stops this player walking through it.
+ * darker in the dark stretches. While the player holds a key, it shows in the figure's right
+ * hand. An invisible hitbox, the torso's size from the floor to the shoulders, stops this player
+ * walking through it.
  */
 export class PlayerFigure {
   private readonly root: TransformNode;
   private readonly material: StandardMaterial;
   private readonly sign: Mesh;
+  /** The key in the right hand, shown while the player holds one. */
+  private readonly key: Mesh;
+  private readonly keyMaterial: StandardMaterial;
+  private readonly keyColor = color3(FIGURE.key.color);
   /** Height of the bottom of the name sign above the floor, metres. */
   private readonly signBottom: number;
   /** The hitbox this player's movement collides with. */
@@ -141,6 +147,18 @@ export class PlayerFigure {
     this.hitbox.isPickable = false;
     this.hitbox.checkCollisions = true;
 
+    // The right hand is at the bottom of the arm on the figure's right (+x, as it faces +z).
+    this.keyMaterial = new StandardMaterial('player-figure-key', scene);
+    this.keyMaterial.disableLighting = true;
+    this.key = this.makeKey();
+    this.key.position.set(
+      torso.widthMetres / 2 + arms.thicknessMetres / 2,
+      shoulder - arms.lengthMetres,
+      FIGURE.key.forwardMetres,
+    );
+    this.key.parent = this.root;
+    this.key.setEnabled(false);
+
     this.signBottom = headCentre + head.diameterMetres / 2 + SIGN.gapAboveHeadMetres;
     this.sign = this.makeSign(name);
     this.sign.parent = this.root;
@@ -156,6 +174,7 @@ export class PlayerFigure {
     this.sunk = away ? Math.min(sinkMetres, this.sunk + step) : Math.max(0, this.sunk - step);
     if (!away) {
       this.material.alpha = 1;
+      this.keyMaterial.alpha = 1;
       this.flickerLeft = 0;
       return;
     }
@@ -167,6 +186,12 @@ export class PlayerFigure {
       this.untilFlicker = -Math.log(1 - Math.random()) * flicker.meanGapSeconds;
     }
     this.material.alpha = this.flickerLeft > 0 ? flicker.dipOpacity : opacity;
+    this.keyMaterial.alpha = this.material.alpha;
+  }
+
+  /** Show the key in the figure's right hand, or not. */
+  setKey(holds: boolean): void {
+    if (this.key.isEnabled() !== holds) this.key.setEnabled(holds);
   }
 
   /** Stand at `pose`, lit by `lighting` as seen from (viewX, viewZ), with the sign scaled for that distance. */
@@ -184,6 +209,13 @@ export class PlayerFigure {
       const nz = distance > 0 ? dz / distance : 1;
       const [r, g, b] = lighting.at(pose.x, FIGURE.lightHeightMetres, pose.z, nx, 0, nz);
       this.material.emissiveColor.set(r, g, b);
+      const least = FIGURE.key.minLight;
+      const { r: kr, g: kg, b: kb } = this.keyColor;
+      this.keyMaterial.emissiveColor.set(
+        kr * Math.max(r, least),
+        kg * Math.max(g, least),
+        kb * Math.max(b, least),
+      );
     }
 
     // Far off, the sign grows so the name stays readable.
@@ -217,6 +249,58 @@ export class PlayerFigure {
 
   dispose(): void {
     this.root.dispose(false, true);
+  }
+
+  /**
+   * The key: a ring whose top is at the hand, and a shaft hanging below it with two teeth sticking
+   * out to the side, all upright and flat across the figure, so it shows from in front and behind.
+   */
+  private makeKey(): Mesh {
+    const k = FIGURE.key;
+    const ringRadius = k.ringDiameterMetres / 2;
+    const ring = CreateTorus(
+      'figure-key-ring',
+      {
+        diameter: k.ringDiameterMetres,
+        thickness: k.ringThicknessMetres,
+        tessellation: FIGURE.segments * 2,
+      },
+      this.scene,
+    );
+    // Upright, facing forward (a torus lies flat to begin with).
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = -ringRadius;
+    const shaftTop = -k.ringDiameterMetres;
+    const shaft = CreateBox(
+      'figure-key-shaft',
+      { width: k.shaftThicknessMetres, height: k.shaftLengthMetres, depth: k.shaftThicknessMetres },
+      this.scene,
+    );
+    shaft.position.y = shaftTop - k.shaftLengthMetres / 2;
+    const parts: Mesh[] = [ring, shaft];
+    for (const along of [0, k.toothGapMetres]) {
+      const tooth = CreateBox(
+        'figure-key-tooth',
+        {
+          width: k.toothLengthMetres,
+          height: k.shaftThicknessMetres,
+          depth: k.shaftThicknessMetres,
+        },
+        this.scene,
+      );
+      tooth.position.set(
+        k.toothLengthMetres / 2,
+        shaftTop - k.shaftLengthMetres + k.shaftThicknessMetres / 2 + along,
+        0,
+      );
+      parts.push(tooth);
+    }
+    const key = Mesh.MergeMeshes(parts, true) ?? ring;
+    key.name = 'player-figure-key';
+    key.material = this.keyMaterial;
+    key.isPickable = false;
+    this.keyMaterial.emissiveColor = this.keyColor.clone();
+    return key;
   }
 
   /** The name sign: the name as plain text on a see-through dark strip, always facing the viewer. */

@@ -9,7 +9,7 @@
  */
 
 /** The version of the messages. A browser with a different version is told to reload. */
-export const PROTOCOL_VERSION = 4;
+export const PROTOCOL_VERSION = 5;
 
 /** The path the game connects to for a multiplayer game (a WebSocket). */
 export const GAME_SOCKET_PATH = '/api/game';
@@ -209,10 +209,21 @@ export type ServerMessage<P = unknown> =
   /** The last message was too large or not understood, and was ignored. */
   | { type: 'ignored'; reason: 'too-large' | 'malformed' | 'not-allowed' };
 
-/** How a round ended, as the host reports it for the admin's history. */
+/**
+ * How a round ended, as the host reports it for the admin's history. `caught` names those the
+ * creature caught on the last level; 'caught' is a round lost to the creature.
+ */
 export type RoundResult =
-  | { outcome: 'won'; seconds: number }
-  | { outcome: 'abandoned'; seconds: number; escaped: number; of: number; abandoned: string[] };
+  | { outcome: 'won'; seconds: number; caught: string[] }
+  | {
+      outcome: 'abandoned';
+      seconds: number;
+      escaped: number;
+      of: number;
+      abandoned: string[];
+      caught: string[];
+    }
+  | { outcome: 'caught'; seconds: number };
 
 /**
  * A name as it is used: spaces trimmed. Returns undefined if the name is empty, too long, or

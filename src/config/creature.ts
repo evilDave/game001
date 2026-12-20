@@ -309,4 +309,19 @@ export const CREATURE_CONFIG = {
     /** Diameter of the marker, CSS pixels. */
     diameterPx: 7,
   },
+  /**
+   * In multiplayer the host's browser moves the creature and sends where it is to the guests
+   * (add-creature-to-multiplayer design.md decision 5).
+   */
+  multiplayer: {
+    /** How often the host sends where it is while it moves, times a second. */
+    updatesPerSecond: 5,
+    /**
+     * How far in the past guests draw it, seconds, eased between the host's messages (more than
+     * one gap between them, so there is always a message either side).
+     */
+    drawDelaySeconds: 0.25,
+    /** How many of the host's latest messages a guest keeps, to ease between. */
+    placesKept: 6,
+  },
 };

@@ -15,6 +15,7 @@ import { ExitDoor } from './exitDoor';
 import { IntoTheLight } from './intoTheLight';
 import type { Minimap } from './minimap';
 import { Creature } from './creature';
+import type { CreaturePlace } from './creatureMind';
 import { CREATURE_CONFIG } from './config/creature';
 import type { CreatureSounds } from './audio/creatureSounds';
 import type { KeyHearing, KeySoundLevels, KeySounds } from './audio/keySounds';
@@ -26,6 +27,9 @@ import { chairRowFootprint, isNear } from './level/chairs';
 import { walkingDistanceAt, walkingDistances } from './level/walkingDistance';
 import { dev } from './dev/devSettings';
 import { SinglePlayerRules, type RoundActions, type RoundRules } from './roundRules';
+
+/** The player's id for the creature, playing alone. */
+const SOLO_PLAYER = 0;
 
 /** For the key's sounds once it is gone. */
 const NOTHING_TO_HEAR: KeyHearing = {
@@ -72,6 +76,8 @@ export class EscapeRound implements RoundActions {
    * not even started.
    */
   private creatureAllowed = true;
+  /** False on a guest's browser until the host has said where the creature is. */
+  private creatureShown = true;
   /** The clock, seconds: in single-player it runs only while the player is in the game. */
   private elapsedSeconds = 0;
   /**
@@ -148,7 +154,10 @@ export class EscapeRound implements RoundActions {
     if (this.keyProp) this.keyWalking = walkingDistances(level, this.keyProp);
     this.keyGlitch.start(this.keyProp);
     this.creatureAllowed = creatureAllowed;
-    if (creatureAllowed) this.creature.start(level, random, this.player.position);
+    // The host's browser or a player alone moves it; a guest draws the host's, once it is heard of.
+    this.creatureShown = rules.creatureRole !== 'guest';
+    if (creatureAllowed && rules.creatureRole === 'guest') this.creature.follow(level);
+    else if (creatureAllowed) this.creature.start(level, random, [this.player.position]);
     this.sounds.reset(this.creature.metresWalked);
   }
 
@@ -174,6 +183,14 @@ export class EscapeRound implements RoundActions {
 
   /** Advance by dt seconds. */
   update(dt: number) {
+    const active = this.player.isActive;
+    // The creature can be left out by the player's choice, or taken out from the dev menu.
+    const creatureOn = this.withCreature && this.creatureAllowed && dev.creature;
+    // In multiplayer the host moves it for everyone even once this player is out of the level.
+    const spotted = this.runCreature(dt, creatureOn, active);
+    const creatureShown = creatureOn && this.creatureShown;
+    this.creature.setVisible(creatureShown);
+
     if (this.intoLight && this.door) {
       this.door.update(dt, this.camera);
       if (this.intoLight.update(dt)) {
@@ -183,19 +200,13 @@ export class EscapeRound implements RoundActions {
       return;
     }
     if (this.finished) return;
-    const active = this.player.isActive;
-    // The creature can be left out by the player's choice, or taken out from the dev menu.
-    const creatureOn = this.withCreature && this.creatureAllowed && dev.creature;
-    this.creature.setVisible(creatureOn);
-    if (active && !creatureOn) {
+    if (active && !creatureShown) {
       this.elapsedSeconds += dt;
       this.sounds.update(dt, Infinity, false, this.creature.metresWalked, false);
     } else if (active) {
       this.elapsedSeconds += dt;
       const player = this.player.position;
-      const spotted = this.creature.update(dt, player);
-      const creature = this.creature.location;
-      const distance = Math.hypot(player.x - creature.x, player.z - creature.z);
+      const distance = this.distanceToCreature();
       if (spotted) this.sounds.groan(distance);
       this.sounds.update(
         dt,
@@ -208,7 +219,7 @@ export class EscapeRound implements RoundActions {
     if (dev.revealMap) this.minimap.revealAll();
     const key = this.keyProp;
     this.minimap.showKey(dev.showKey ? key : undefined);
-    this.minimap.update(creatureOn ? this.creature.location : undefined);
+    this.minimap.update(creatureShown ? this.creature.location : undefined);
     this.updateKey(dt);
     this.hud.update(dt);
     this.hud.showPrompt(active && this.aimedProp() !== undefined);
@@ -228,16 +239,72 @@ export class EscapeRound implements RoundActions {
       }
     }
 
-    const { x, z } = this.player.position;
-    const creature = this.creature.location;
+    // Alone it catches the player only while they play; in multiplayer nobody can pause, so it
+    // catches them whenever the rules allow (add-creature-to-multiplayer design.md decision 6).
+    const catchable = this.rules.creatureRole === 'alone' ? active : this.rules.mayBeCaught;
     if (
-      active &&
-      creatureOn &&
-      Math.hypot(x - creature.x, z - creature.z) < CREATURE_CONFIG.catchDistanceMetres
+      catchable &&
+      creatureShown &&
+      this.distanceToCreature() < CREATURE_CONFIG.catchDistanceMetres
     ) {
       this.end();
+      this.rules.caught();
       this.onCaught(this.seconds);
     }
+  }
+
+  /**
+   * Move the creature, or draw it where the host says, as this browser's part is
+   * (`rules.creatureRole`). Returns true if it has just spotted someone, for this player's groan.
+   */
+  private runCreature(dt: number, on: boolean, active: boolean): boolean {
+    if (!on) return false;
+    switch (this.rules.creatureRole) {
+      case 'alone': {
+        // Alone it moves only while the player plays, and stops with the round.
+        if (!active || this.finished || this.intoLight) return false;
+        const players = new Map([[SOLO_PLAYER, this.player.position]]);
+        return this.creature.update(dt, players) !== undefined;
+      }
+      case 'host': {
+        const players = this.rules.huntable();
+        if (!players) return false;
+        const spotted = this.creature.update(dt, players);
+        this.rules.creatureMoved(this.creature.place, this.creature.isHunting, spotted);
+        return spotted !== undefined;
+      }
+      case 'guest': {
+        const seen = this.rules.creatureSeen();
+        if (seen) {
+          this.creature.show(seen.place, seen.hunting);
+          this.creatureShown = true;
+        }
+        return false;
+      }
+    }
+  }
+
+  /** How far the creature is from this player, metres in a straight line. */
+  private distanceToCreature(): number {
+    const player = this.player.position;
+    const creature = this.creature.location;
+    return Math.hypot(player.x - creature.x, player.z - creature.z);
+  }
+
+  /** The creature spotted someone, as the host says: its groan, as heard from here. */
+  creatureGroans() {
+    const on = this.withCreature && this.creatureAllowed && dev.creature && this.creatureShown;
+    if (on && !this.finished && this.player.isActive) this.sounds.groan(this.distanceToCreature());
+  }
+
+  /** Where the creature is and how it stands, if it is in this level and this browser moves it. */
+  get creaturePlace(): CreaturePlace | undefined {
+    return this.creatureAllowed && this.creature.moves ? this.creature.place : undefined;
+  }
+
+  /** Put the creature at `place`, roaming (a host back after a reload). */
+  moveCreature(place: CreaturePlace) {
+    if (this.creatureAllowed && this.creature.moves) this.creature.moveTo(place);
   }
 
   /** Whether this player is being pulled into the light. */
@@ -373,6 +440,10 @@ export class EscapeRound implements RoundActions {
     this.hasKey = true;
     this.keySounds.pickup();
     this.hud.showKey(true);
+  }
+
+  keyGiven() {
+    this.keySounds.pickup();
   }
 
   setKeyQuietly(holds: boolean) {

@@ -78,9 +78,14 @@ export class PlayerController {
     this.body.onCollideObservable.add(listener);
   }
 
-  /** Hand the camera over to something else: no walking or looking until reset. */
+  /** Hand the camera over to something else: no walking or looking until reset or letGo. */
   hold() {
     this.held = true;
+  }
+
+  /** Give the player back control after hold, where they stand. */
+  letGo() {
+    this.held = false;
   }
 
   /** Start or stop playing with touch controls. */

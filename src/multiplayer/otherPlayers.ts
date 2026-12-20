@@ -39,7 +39,8 @@ export class OtherPlayers {
   /**
    * Place every other player's figure for this frame, as seen by this player standing at
    * (viewX, viewZ). `players` is everyone in the game; a figure is made the first time a player's
-   * position arrives, and taken away once they have gone. Those in `away` are shown as away.
+   * position arrives, and taken away once they have gone. Those in `away` are shown as away, and
+   * those in `holders` with a key in their hand.
    */
   update(
     now: number,
@@ -48,6 +49,7 @@ export class OtherPlayers {
     viewX: number,
     viewZ: number,
     away: ReadonlyMap<PlayerId, unknown>,
+    holders: ReadonlySet<PlayerId>,
   ): void {
     const dt = this.lastUpdate === undefined ? 0 : Math.max(0, now - this.lastUpdate);
     this.lastUpdate = now;
@@ -71,6 +73,7 @@ export class OtherPlayers {
         this.figures.set(id, figure);
       }
       figure.setAway(away.has(id), dt);
+      figure.setKey(holders.has(id));
       figure.place(pose, lighting, viewX, viewZ);
       // A hitbox this player is already inside (joining on the same spot, or both stepping into
       // the same place at once) lets them walk out; it stops them again once they are clear.

@@ -1,4 +1,5 @@
 import type { PlayerId, Pose } from '../../shared/protocol';
+import type { CreaturePlace } from '../creatureMind';
 import type { SeededMap } from '../level/maps';
 import type { RoundEvent, RoundSnapshot } from './roundState';
 
@@ -36,4 +37,11 @@ export type RoundMessage =
   /** Host to a guest: the host moved them here (add-rejoining design.md decision 17). */
   | { type: 'teleport'; to: Pose }
   /** Host to every guest: what the host decided, in order. */
-  | { type: 'events'; events: RoundEvent[] };
+  | { type: 'events'; events: RoundEvent[] }
+  /**
+   * Host to every guest: where the creature is, whether it hunts, and the player it has just
+   * spotted, if any (add-creature-to-multiplayer design.md decision 5).
+   */
+  | { type: 'creature'; place: CreaturePlace; hunting: boolean; spotted?: PlayerId }
+  /** Guest to host: the creature caught the guest, as the guest saw it (decision 6). */
+  | { type: 'caught' };

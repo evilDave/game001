@@ -1,6 +1,6 @@
 import type { PlayerId } from '../../shared/protocol';
 import { MULTIPLAYER_CONFIG } from '../config/multiplayer';
-import { isLastLevel } from '../level/levels';
+import { isLastLevel, levelConfig } from '../level/levels';
 import { RoundState, type Ending, type RoundEvent, type RoundSnapshot } from './roundState';
 
 /** A point on the floor, metres. */
@@ -86,30 +86,20 @@ export class Referee {
     return events;
   }
 
-  /** Player `who` walked into the crack, `seconds` into the round. Only a key holder gets out. */
+  /**
+   * Player `who` walked into the crack, `seconds` into the round. Only a key holder gets out. If
+   * nobody is left inside with a key, the level is won (see won).
+   */
   escape(who: PlayerId, seconds: number): RoundEvent[] {
     if (this.state.over || !this.holdsKeyInside(who)) return [];
     const events = this.decided([{ type: 'escaped', who }]);
-    const inside = this.inside();
-    if (inside.length === 0) {
-      events.push(...this.allOut(seconds));
-    } else if (!inside.some((id) => this.state.holders.has(id))) {
-      events.push(
-        ...this.ended({
-          outcome: 'abandoned',
-          seconds,
-          escaped: [...this.state.escaped],
-          abandoned: inside,
-        }),
-      );
-    }
+    if (!this.inside().some((id) => this.state.holders.has(id))) events.push(...this.won(seconds));
     return events;
   }
 
   /**
    * Player `id` left the game (not through the crack), `seconds` into the round: they count as
-   * neither out nor left behind. If they were the last key holder inside, a key passes to a player
-   * still inside; if everyone still in the game is out, the level is over (see allOut).
+   * neither out nor left behind. See afterGoing for what follows.
    */
   left(id: PlayerId, seconds: number): RoundEvent[] {
     if (!this.players.has(id)) return [];
@@ -118,22 +108,75 @@ export class Referee {
     this.away.delete(id);
     this.state.forget(id);
     if (this.state.over || this.players.size === 0) return [];
-    const inside = this.inside();
-    if (inside.length === 0) return this.allOut(seconds);
-    if (wasHolderInside && !inside.some((other) => this.state.holders.has(other))) {
-      const to = inside[this.pickIndex(inside.length)];
-      return this.decided([{ type: 'key-passed', from: id, to }]);
-    }
-    return [];
+    return this.afterGoing(id, wasHolderInside, 'left', seconds);
   }
 
   /**
-   * Everyone in the game is out of this level, `seconds` into the round: on the last level the
-   * round is won, with each level's time; on an earlier one the game moves on to the next.
+   * The creature caught player `who`, `seconds` into the round (as their own browser saw it):
+   * they are out of this level. See afterGoing for what follows.
+   */
+  caught(who: PlayerId, seconds: number): RoundEvent[] {
+    // A report from a level with no creature (one sent just before a new round began) counts for
+    // nothing.
+    if (!this.state.creature || !levelConfig(this.state.level).creature) return [];
+    if (this.state.over || !this.isInside(who)) return [];
+    const wasHolderInside = this.holdsKeyInside(who);
+    const events = this.decided([{ type: 'caught', who }]);
+    return [...events, ...this.afterGoing(who, wasHolderInside, 'caught', seconds)];
+  }
+
+  /**
+   * Player `id` has gone from inside the level (`why`), `seconds` into the round. If nobody is
+   * left inside, or someone got out and nobody inside holds a key, the level is over (see allOut
+   * and won). If they held the last key inside and nobody has got out yet, a key passes on.
+   */
+  private afterGoing(
+    id: PlayerId,
+    wasHolderInside: boolean,
+    why: 'left' | 'caught',
+    seconds: number,
+  ): RoundEvent[] {
+    const inside = this.inside();
+    if (inside.length === 0) return this.allOut(seconds);
+    if (inside.some((other) => this.state.holders.has(other))) return [];
+    if (this.anyEscaped()) return this.won(seconds);
+    if (!wasHolderInside) return [];
+    const to = inside[this.pickIndex(inside.length)];
+    return this.decided([
+      { type: 'key-passed', from: id, to, ...(why === 'caught' ? { why } : {}) },
+    ]);
+  }
+
+  /** Whether anyone in the game got out of this level. */
+  private anyEscaped(): boolean {
+    return [...this.players].some((id) => this.state.escaped.has(id));
+  }
+
+  /**
+   * Nobody in the game is left inside this level, `seconds` into the round. If someone got out,
+   * the level is won (see won); if not, the creature caught them all and the round is lost.
    */
   private allOut(seconds: number): RoundEvent[] {
+    return this.anyEscaped() ? this.won(seconds) : this.ended({ outcome: 'caught', seconds });
+  }
+
+  /**
+   * Someone got out of this level and nobody is left inside with a key, `seconds` into the round:
+   * the level is won, whoever was caught or left behind (add-creature-to-multiplayer design.md
+   * decision 13). On the last level the round is won, with each level's time and how the last
+   * level went; on an earlier one the game moves on.
+   */
+  private won(seconds: number): RoundEvent[] {
     if (!isLastLevel(this.state.level)) return this.decided([{ type: 'level-over', seconds }]);
-    return this.ended({ outcome: 'won', seconds, levelTimes: this.state.timesEndingAt(seconds) });
+    const { escaped, caught, inside } = this.state.outcomes(this.players);
+    return this.ended({
+      outcome: 'won',
+      seconds,
+      levelTimes: this.state.timesEndingAt(seconds),
+      escaped,
+      caught,
+      abandoned: inside,
+    });
   }
 
   private ended(ending: Ending): RoundEvent[] {
@@ -147,15 +190,24 @@ export class Referee {
   }
 
   private isInside(id: PlayerId): boolean {
-    return this.players.has(id) && !this.state.escaped.has(id);
+    return this.players.has(id) && !this.state.isOut(id);
   }
 
   private holdsKeyInside(id: PlayerId): boolean {
     return this.isInside(id) && this.state.holders.has(id);
   }
 
-  /** Everyone still inside the round. */
+  /**
+   * Who the creature may hunt: everyone inside the level and not away (add-creature-to-multiplayer
+   * design.md decision 4). None once nothing more can happen on this level.
+   */
+  huntable(): PlayerId[] {
+    if (this.state.over) return [];
+    return this.inside().filter((id) => !this.away.has(id));
+  }
+
+  /** Everyone still inside the level: not out through the crack, and not caught. */
   private inside(): PlayerId[] {
-    return [...this.players].filter((id) => !this.state.escaped.has(id));
+    return [...this.players].filter((id) => !this.state.isOut(id));
   }
 }

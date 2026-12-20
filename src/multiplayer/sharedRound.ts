@@ -1,6 +1,9 @@
 import { HOST_ID, type PlayerId, type PlayerInfo } from '../../shared/protocol';
+import { CREATURE_CONFIG } from '../config/creature';
 import { MULTIPLAYER_CONFIG } from '../config/multiplayer';
-import type { RoundActions, RoundRules } from '../roundRules';
+import type { CreaturePlace } from '../creatureMind';
+import type { CreatureRole, RoundActions, RoundRules } from '../roundRules';
+import { CreatureTrack } from './creatureTrack';
 import { Referee } from './referee';
 import type { RoundMessage } from './roundMessages';
 import { RoundState, type Ending, type RoundEvent, type RoundSnapshot } from './roundState';
@@ -49,6 +52,17 @@ export class SharedRound implements RoundRules {
   private readonly names = new Map<PlayerId, string>();
   /** Guest: what this player is waiting on an away host to decide, if anything. */
   private waiting: HostRequest | undefined;
+  /** Host: where the players inside stood when last told (update), for the creature. */
+  private positions: ReadonlyMap<PlayerId, FloorPoint> = new Map();
+  /** Host: what was last sent of the creature, and when (seconds, performance.now()). */
+  private creatureSent: { place: CreaturePlace; hunting: boolean; at: number } | undefined;
+  /** Guest: where the host's creature has been. */
+  private readonly creatureTrack = new CreatureTrack();
+  /**
+   * Whether the creature caught this player on this level, as their own browser saw it: before
+   * the host's word that it did (a guest's), and after.
+   */
+  private caughtHere = false;
 
   constructor(
     private readonly round: RoundActions,
@@ -64,6 +78,9 @@ export class SharedRound implements RoundRules {
   start(session: Session<RoundMessage>, snapshot?: RoundSnapshot): void {
     this.session = session;
     this.state.reset(snapshot);
+    this.creatureSent = undefined;
+    this.creatureTrack.clear();
+    this.caughtHere = session.you !== undefined && this.state.caught.has(session.you);
     for (const player of session.players.values()) this.names.set(player.id, player.name);
     if (session.isHost) {
       this.referee.restore(session.players.keys(), snapshot);
@@ -120,10 +137,83 @@ export class SharedRound implements RoundRules {
     return this.state.snapshot();
   }
 
-  /** Whether this player is out of the round (through the crack). */
+  /**
+   * Use `session` from now on, before a round is built in it: the round asks who moves the
+   * creature as it starts.
+   */
+  attach(session: Session<RoundMessage>): void {
+    this.session = session;
+  }
+
+  /** Whether this player is out of the level: through the crack, or caught. */
   get isOut(): boolean {
     const you = this.session?.you;
-    return you !== undefined && this.state.escaped.has(you);
+    return this.caughtHere || (you !== undefined && this.state.isOut(you));
+  }
+
+  /** Whether the creature caught this player on this level. */
+  get isCaught(): boolean {
+    return this.caughtHere;
+  }
+
+  get creatureRole(): CreatureRole {
+    return this.session?.isHost ? 'host' : 'guest';
+  }
+
+  huntable(): ReadonlyMap<number, FloorPoint> | undefined {
+    if (!this.session?.isHost || this.state.over) return undefined;
+    const players = new Map<PlayerId, FloorPoint>();
+    for (const id of this.referee.huntable()) {
+      const at = this.positions.get(id);
+      if (at) players.set(id, at);
+    }
+    return players;
+  }
+
+  creatureMoved(place: CreaturePlace, hunting: boolean, spotted: PlayerId | undefined): void {
+    const session = this.session;
+    if (!session?.isHost || session.players.size < 2) return;
+    const now = performance.now() / 1000;
+    const last = this.creatureSent;
+    const due =
+      !last ||
+      spotted !== undefined ||
+      hunting !== last.hunting ||
+      (place.walked !== last.place.walked &&
+        now - last.at >= 1 / CREATURE_CONFIG.multiplayer.updatesPerSecond);
+    if (!due) return;
+    this.creatureSent = { place, hunting, at: now };
+    session.fromHost({
+      type: 'creature',
+      place,
+      hunting,
+      ...(spotted === undefined ? {} : { spotted }),
+    });
+  }
+
+  /** Host: send where the creature is with its next move, even standing still (someone joined). */
+  resendCreature(): void {
+    this.creatureSent = undefined;
+  }
+
+  creatureSeen(): { place: CreaturePlace; hunting: boolean } | undefined {
+    return this.creatureTrack.at(performance.now() / 1000);
+  }
+
+  get mayBeCaught(): boolean {
+    const session = this.session;
+    if (!session || session.you === undefined || this.isOut || this.state.over) return false;
+    // While the host is away the creature stands still, and nobody can tell the host.
+    return session.isHost || (!session.away.has(HOST_ID) && this.waiting === undefined);
+  }
+
+  caught(): void {
+    const session = this.session;
+    if (!session || session.you === undefined || this.caughtHere) return;
+    this.caughtHere = true;
+    if (session.isHost) this.decide(this.referee.caught(session.you, this.round.seconds));
+    else session.toHost({ type: 'caught' });
+    this.hooks.changed();
   }
 
   lookedAtKey(): void {
@@ -155,23 +245,31 @@ export class SharedRound implements RoundRules {
       this.decide(this.referee.takeKey(from, this.round.wallCount));
     } else if (message.type === 'escape') {
       this.decide(this.referee.escape(from, this.round.seconds));
+    } else if (message.type === 'caught') {
+      this.decide(this.referee.caught(from, this.round.seconds));
     }
   }
 
   /** Guest: the host's decisions. */
   fromHost(message: RoundMessage): void {
     if (message.type === 'events') for (const event of message.events) this.apply(event);
+    else if (message.type === 'creature') {
+      this.creatureTrack.receive(message.place, message.hunting, performance.now() / 1000);
+      if (message.spotted !== undefined) this.round.creatureGroans();
+    }
   }
 
   /**
-   * Host, every frame: where the players inside stand now, for passing keys on by touch;
-   * `clearLine` says whether there is no wall between two points.
+   * Host, every frame: where the players inside stand now, for passing keys on by touch and for
+   * the creature to hunt; `clearLine` says whether there is no wall between two points.
    */
   update(
     positions: ReadonlyMap<PlayerId, FloorPoint>,
     clearLine: (a: FloorPoint, b: FloorPoint) => boolean,
   ): void {
-    if (this.session?.isHost) this.decide(this.referee.touches(positions, clearLine));
+    if (!this.session?.isHost) return;
+    this.positions = positions;
+    this.decide(this.referee.touches(positions, clearLine));
   }
 
   /** A player was let into the game. */
@@ -206,16 +304,24 @@ export class SharedRound implements RoundRules {
         else this.hooks.notice(TEXT.keyFound.replace('{name}', this.nameOf(event.by)));
         break;
       case 'key-copied':
+        // Both hear the key change hands: the one given it, and the one giving it.
         if (event.to === you) {
           this.round.takeKey();
           this.hooks.notice(TEXT.keyCopied.replace('{name}', this.nameOf(event.from)));
+        } else if (event.from === you) {
+          this.round.keyGiven();
         }
         break;
       case 'key-passed':
         if (event.to === you) {
           this.round.takeKey();
-          this.hooks.notice(TEXT.keyPassed.replace('{name}', this.nameOf(event.from)));
+          const text = event.why === 'caught' ? TEXT.keyPassedCaught : TEXT.keyPassed;
+          this.hooks.notice(text.replace('{name}', this.nameOf(event.from)));
         }
+        break;
+      case 'caught':
+        if (event.who === you) this.caughtHere = true;
+        else this.hooks.notice(TEXT.caught.replace('{name}', this.nameOf(event.who)));
         break;
       case 'escaped':
         if (event.who !== you) {
