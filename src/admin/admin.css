@@ -36,6 +36,7 @@ h3 {
 }
 
 button,
+a.button,
 input {
   font: inherit;
   color: inherit;
@@ -49,8 +50,19 @@ button {
   cursor: pointer;
 }
 
-button:hover {
+/* A link that looks like a button (Back to the game). */
+a.button {
+  text-decoration: none;
+}
+
+button:hover,
+a.button:hover {
   background: #3a3727;
+}
+
+header nav {
+  display: flex;
+  gap: 0.5rem;
 }
 
 #sign-in {
