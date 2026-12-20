@@ -33,6 +33,7 @@ function element<T extends HTMLElement>(id: string): T {
 const signInForm = element<HTMLFormElement>('sign-in');
 const passwordInput = element<HTMLInputElement>('password');
 const signOutButton = element<HTMLButtonElement>('sign-out');
+const backToGame = element<HTMLAnchorElement>('back-to-game');
 const status = element('status');
 const dashboard = element('dashboard');
 const gamesList = element('games');
@@ -46,12 +47,14 @@ element('title').textContent = texts.title;
 element('password-label').textContent = texts.passwordLabel;
 element('sign-in-button').textContent = texts.signIn;
 signOutButton.textContent = texts.signOut;
+backToGame.textContent = texts.backToGame;
+backToGame.href = ADMIN_CONFIG.gameAddress;
 element('games-heading').textContent = texts.runningGames;
 element('blocked-heading').textContent = texts.blockedAddresses;
 element('history-heading').textContent = texts.history.heading;
 element('days-heading').textContent = texts.days.heading;
 
-let password = sessionStorage.getItem(ADMIN_CONFIG.passwordStorageKey) ?? '';
+let password = localStorage.getItem(ADMIN_CONFIG.passwordStorageKey) ?? '';
 let refreshTimer: number | undefined;
 /** The games last fetched, to draw again when a button changes. */
 let shownGames: AdminGame[] = [];
@@ -101,7 +104,7 @@ async function refresh(signingIn: boolean, historyNow = false): Promise<void> {
     }
     return;
   }
-  sessionStorage.setItem(ADMIN_CONFIG.passwordStorageKey, password);
+  localStorage.setItem(ADMIN_CONFIG.passwordStorageKey, password);
   signInForm.hidden = true;
   signOutButton.hidden = false;
   dashboard.hidden = false;
@@ -151,7 +154,7 @@ function scheduleRefresh(): void {
 function signOut(message: string): void {
   clearTimeout(refreshTimer);
   password = '';
-  sessionStorage.removeItem(ADMIN_CONFIG.passwordStorageKey);
+  localStorage.removeItem(ADMIN_CONFIG.passwordStorageKey);
   shownGames = [];
   shownBlocked = [];
   historyFetchedAt = 0;

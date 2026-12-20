@@ -262,11 +262,17 @@ body.touch-mode #minimap {
   transform: translate(-50%, -50%);
 }
 
-/* The hidden development menu (design decision 28). */
-#dev-button {
+/* The corner holding the Admin and Dev buttons. */
+#corner-buttons {
   position: absolute;
   right: 1em;
   bottom: 1em;
+  display: flex;
+  gap: 0.5em;
+}
+
+/* The Admin and Dev buttons, shown only to the admin (design decisions 28 and 35). */
+.corner-button {
   padding: 0.3em 0.9em;
   font: inherit;
   font-size: 0.85rem;
@@ -275,8 +281,10 @@ body.touch-mode #minimap {
   border: 1px solid rgba(232, 226, 200, 0.5);
   border-radius: 4px;
   cursor: pointer;
+  text-decoration: none;
 }
 
+/* The hidden development menu (design decision 28). */
 #dev-menu {
   position: fixed;
   top: 0;

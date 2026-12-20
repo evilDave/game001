@@ -1,4 +1,5 @@
 import { DEV_CONFIG } from '../config/dev';
+import { ADMIN_CONFIG } from '../config/admin';
 import { MAPS } from '../level/maps';
 import { LEVELS } from '../config/levels';
 import {
@@ -117,6 +118,10 @@ export class DevMenu {
       if (e.key === 'Escape' && this.live) this.close(false);
     });
     this.button.hidden = this.touchButton.hidden = !devAllowed;
+    const admin = element<HTMLAnchorElement>('admin-button');
+    admin.textContent = DEV_CONFIG.adminButtonText;
+    admin.href = ADMIN_CONFIG.adminAddress;
+    admin.hidden = !devAllowed;
   }
 
   /**

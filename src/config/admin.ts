@@ -6,10 +6,14 @@ export const ADMIN_CONFIG = {
   /** How often the list of running games is fetched again while the page is open, seconds. */
   refreshSeconds: 3,
   /**
-   * Key in the browser's session storage (sessionStorage) for the password, so it lasts until the
-   * tab is closed and no longer.
+   * Key in the browser's local storage (localStorage) for the password: kept by the browser, in
+   * every tab and on later visits, until Sign out (design decision 35).
    */
   passwordStorageKey: 'game001.admin.password',
+  /** The game's address from the admin page, relative to it (the site is served from a base of ./). */
+  gameAddress: './',
+  /** The admin page's address from the game, relative to it. */
+  adminAddress: 'admin',
   /**
    * How often the history is fetched again while the page is open, seconds. Less often than the
    * running games: it holds days of games, and changes only as games start and end.
@@ -26,6 +30,8 @@ export const ADMIN_CONFIG = {
     passwordLabel: 'Admin password',
     signIn: 'Sign in',
     signOut: 'Sign out',
+    /** The link from the admin page to the game, in the same tab. */
+    backToGame: 'Back to the game',
     checking: 'Checking…',
     wrongPassword: 'That password is not right.',
     passwordRejected: 'The password is no longer accepted. Sign in again.',

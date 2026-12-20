@@ -11,6 +11,8 @@ export const DEV_CONFIG = {
   livePanelKeyName: 'The ` key',
   /** The button that does the same while playing by touch, in a tab signed in to the admin page. */
   touchButtonText: 'Dev',
+  /** The button beside Dev on the start screen that opens the admin page, in the same tab. */
+  adminButtonText: 'Admin',
   /**
    * Slider ranges for config values with no hand-set range in the dev menu, guessed from the
    * standard value. A number box beside each slider takes any value.
