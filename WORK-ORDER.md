@@ -38,16 +38,12 @@ The markers on each line:
 1. #4 Rejoining after a reload or a dropped connection · decide first · the owner agrees the plan in
    `openspec/changes/add-rejoining/` (checked against #2's changes to the server's history and the
    protocol) before anything is built.
-2. #10 Automated tests · decide first · which test runner (a new library). Early, so later work
-   comes with tests. Leaves the multiplayer code alone while #4 changes it.
-3. #11 Dev menu covers the whole screen on a phone held upright · agent · small layout fix in
-   `src/dev/`.
-4. #12 More sound effects · decide first · which sounds, recorded in `docs/design.md`.
-5. #14 Level 1: a second level, reached by escaping Level 0 · decide first · an OpenSpec change
+2. #12 More sound effects · decide first · which sounds, recorded in `docs/design.md`.
+3. #14 Level 1: a second level, reached by escaping Level 0 · decide first · an OpenSpec change
    agreed with the owner (theme, moving between levels, multiplayer). The design can start now;
    building waits for #4, which changes the same round code. Before #13, by the owner's choice.
-6. #15 Lo-fi effects that grow on deeper levels · needs #14 · decide first (which effects).
-7. #13 The creature in multiplayer · needs #4 · design first (an OpenSpec change); after #14, by the
+4. #15 Lo-fi effects that grow on deeper levels · needs #14 · decide first (which effects).
+5. #13 The creature in multiplayer · needs #4 · design first (an OpenSpec change); after #14, by the
    owner's choice, and designed to work across levels.
 
 ## Decisions waiting on a person
