@@ -1,5 +1,6 @@
 import type { PlayerId } from '../../shared/protocol';
 import { MULTIPLAYER_CONFIG } from '../config/multiplayer';
+import { isLastLevel } from '../level/levels';
 import { RoundState, type Ending, type RoundEvent, type RoundSnapshot } from './roundState';
 
 /** A point on the floor, metres. */
@@ -91,7 +92,7 @@ export class Referee {
     const events = this.decided([{ type: 'escaped', who }]);
     const inside = this.inside();
     if (inside.length === 0) {
-      events.push(...this.ended({ outcome: 'won', seconds }));
+      events.push(...this.allOut(seconds));
     } else if (!inside.some((id) => this.state.holders.has(id))) {
       events.push(
         ...this.ended({
@@ -108,7 +109,7 @@ export class Referee {
   /**
    * Player `id` left the game (not through the crack), `seconds` into the round: they count as
    * neither out nor left behind. If they were the last key holder inside, a key passes to a player
-   * still inside; if everyone still in the game is out, the round is won.
+   * still inside; if everyone still in the game is out, the level is over (see allOut).
    */
   left(id: PlayerId, seconds: number): RoundEvent[] {
     if (!this.players.has(id)) return [];
@@ -118,12 +119,21 @@ export class Referee {
     this.state.forget(id);
     if (this.state.over || this.players.size === 0) return [];
     const inside = this.inside();
-    if (inside.length === 0) return this.ended({ outcome: 'won', seconds });
+    if (inside.length === 0) return this.allOut(seconds);
     if (wasHolderInside && !inside.some((other) => this.state.holders.has(other))) {
       const to = inside[this.pickIndex(inside.length)];
       return this.decided([{ type: 'key-passed', from: id, to }]);
     }
     return [];
+  }
+
+  /**
+   * Everyone in the game is out of this level, `seconds` into the round: on the last level the
+   * round is won, with each level's time; on an earlier one the game moves on to the next.
+   */
+  private allOut(seconds: number): RoundEvent[] {
+    if (!isLastLevel(this.state.level)) return this.decided([{ type: 'level-over', seconds }]);
+    return this.ended({ outcome: 'won', seconds, levelTimes: this.state.timesEndingAt(seconds) });
   }
 
   private ended(ending: Ending): RoundEvent[] {

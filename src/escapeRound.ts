@@ -8,9 +8,8 @@ import { CONTROLS_CONFIG } from './config/controls';
 import { cellCenter, isFloor, type Level } from './level/level';
 import type { BuiltLevel } from './level/buildLevel';
 import type { PlayerController } from './player';
-import { PropFactory, type Prop } from './props';
+import type { Prop } from './props';
 import type { Random } from './random';
-import type { LevelTheme } from './config/theme';
 import type { Hud } from './hud';
 import { ExitDoor } from './exitDoor';
 import { IntoTheLight } from './intoTheLight';
@@ -23,6 +22,7 @@ import type { LookSound } from './audio/lookSound';
 import type { CrackSound } from './audio/crackSound';
 import { KeyGlitch } from './keyGlitch';
 import { hasLineOfSight } from './level/sight';
+import { chairRowFootprint, isNear } from './level/chairs';
 import { walkingDistanceAt, walkingDistances } from './level/walkingDistance';
 import { dev } from './dev/devSettings';
 import { SinglePlayerRules, type RoundActions, type RoundRules } from './roundRules';
@@ -46,7 +46,6 @@ const NOTHING_TO_HEAR: KeyHearing = {
  * round's rules (RoundRules): alone, or with others. The round carries them out (RoundActions).
  */
 export class EscapeRound implements RoundActions {
-  private readonly factory: PropFactory;
   private readonly creature: Creature;
   private readonly keyGlitch: KeyGlitch;
   private random: Random = Math.random;
@@ -66,9 +65,12 @@ export class EscapeRound implements RoundActions {
   /** Whether the player was within reach of the crack last frame. */
   private atExit = false;
   private finished = false;
-  /** Whether the creature is in this round: the player can choose to play without it. */
+  /** The player's choice of playing with the creature or without it, for the whole round. */
   private withCreature = true;
-  /** False for a round that has no creature at all (multiplayer): it is not even started. */
+  /**
+   * False for a level that has no creature at all (a level without one, or multiplayer): it is
+   * not even started.
+   */
   private creatureAllowed = true;
   /** The clock, seconds: in single-player it runs only while the player is in the game. */
   private elapsedSeconds = 0;
@@ -80,7 +82,6 @@ export class EscapeRound implements RoundActions {
 
   constructor(
     private readonly scene: Scene,
-    theme: LevelTheme,
     private readonly camera: FreeCamera,
     private readonly player: PlayerController,
     private readonly hud: Hud,
@@ -96,7 +97,6 @@ export class EscapeRound implements RoundActions {
     /** Called once, when the creature catches the player, with the time taken in seconds. */
     private readonly onCaught: (seconds: number) => void,
   ) {
-    this.factory = new PropFactory(scene, theme.props);
     this.creature = new Creature(scene);
     this.keyGlitch = new KeyGlitch(scene);
 
@@ -110,10 +110,11 @@ export class EscapeRound implements RoundActions {
   }
 
   /**
-   * Clear the last round and set up a new one on a freshly built level. Without `creatureAllowed`
-   * (a multiplayer round) the creature is left out entirely: not started, so it draws none of the
-   * round's random numbers, and never seen, heard or shown on the map. `rules` decide the key and
-   * the exit: by default, the single-player rules.
+   * Clear the last level and set up a new one, freshly built, `seconds` into the round (0 for a
+   * new round; the time so far when moving on to the next level). Without `creatureAllowed` (a
+   * level without the creature, or multiplayer) the creature is left out entirely: not started,
+   * so it draws none of the level's random numbers, and never seen, heard or shown on the map.
+   * `rules` decide the key and the exit: by default, the single-player rules.
    */
   start(
     level: Level,
@@ -121,6 +122,7 @@ export class EscapeRound implements RoundActions {
     random: Random,
     creatureAllowed = true,
     rules: RoundRules = new SinglePlayerRules(this, random),
+    seconds = 0,
   ) {
     for (const prop of this.props) prop.mesh.dispose();
     this.door?.dispose();
@@ -132,7 +134,7 @@ export class EscapeRound implements RoundActions {
     this.hasKey = false;
     this.atExit = false;
     this.finished = false;
-    this.elapsedSeconds = 0;
+    this.elapsedSeconds = seconds;
     this.clockStartedAt = undefined;
     this.hud.reset();
     this.minimap.start(level);
@@ -147,7 +149,6 @@ export class EscapeRound implements RoundActions {
     this.keyGlitch.start(this.keyProp);
     this.creatureAllowed = creatureAllowed;
     if (creatureAllowed) this.creature.start(level, random, this.player.position);
-    else this.withCreature = false;
     this.sounds.reset(this.creature.metresWalked);
   }
 
@@ -168,7 +169,7 @@ export class EscapeRound implements RoundActions {
 
   /** Play this round with the creature, or without it (it is hidden and harmless). */
   setWithCreature(withCreature: boolean) {
-    this.withCreature = withCreature && this.creatureAllowed;
+    this.withCreature = withCreature;
   }
 
   /** Advance by dt seconds. */
@@ -184,7 +185,7 @@ export class EscapeRound implements RoundActions {
     if (this.finished) return;
     const active = this.player.isActive;
     // The creature can be left out by the player's choice, or taken out from the dev menu.
-    const creatureOn = this.withCreature && dev.creature;
+    const creatureOn = this.withCreature && this.creatureAllowed && dev.creature;
     this.creature.setVisible(creatureOn);
     if (active && !creatureOn) {
       this.elapsedSeconds += dt;
@@ -320,6 +321,8 @@ export class EscapeRound implements RoundActions {
 
     const placed: { x: number; z: number }[] = [];
     const usable = level.cellSize / 2 - objects.wallMarginMetres;
+    const chairs = level.theme.chairs;
+    const chairFloor = level.chairRows.map((row) => chairRowFootprint(level, row, chairs));
     const count = Math.round(objects.perFloorCell * cells.length);
     for (let i = 0; i < count; i++) {
       for (let attempt = 0; attempt < objects.maxPlacementTries; attempt++) {
@@ -327,9 +330,10 @@ export class EscapeRound implements RoundActions {
         const x = center.x + (this.random() * 2 - 1) * usable;
         const z = center.z + (this.random() * 2 - 1) * usable;
         if (placed.some((p) => Math.hypot(p.x - x, p.z - z) < objects.minSpacingMetres)) continue;
+        if (chairFloor.some((rect) => isNear(rect, x, z, chairs.objectMarginMetres))) continue;
         placed.push({ x, z });
         const yaw = this.random() * Math.PI * 2;
-        const prop = this.factory.create(this.pick(kinds), x, z, yaw, built.lighting);
+        const prop = built.props.create(this.pick(kinds), x, z, yaw, built.lighting);
         this.props.push(prop);
         this.propOfMesh.set(prop.mesh, prop);
         break;
@@ -344,7 +348,7 @@ export class EscapeRound implements RoundActions {
   private makeKey(built: BuiltLevel): Prop | undefined {
     const picked = this.props[Math.floor(this.random() * this.props.length)];
     if (!picked) return undefined;
-    const key = this.factory.create(
+    const key = built.props.create(
       picked.kind,
       picked.x,
       picked.z,

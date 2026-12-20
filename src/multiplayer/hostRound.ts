@@ -47,9 +47,12 @@ export function loadHostRound(secret: string): SavedHostRound | undefined {
     saved?.secret === secret &&
     typeof saved.code === 'string' &&
     typeof saved.map?.seed === 'number' &&
+    typeof saved.map.level === 'number' &&
     typeof saved.map.settings === 'object' &&
     typeof saved.startedAt === 'number' &&
     Array.isArray(round?.holders) &&
+    typeof round.level === 'number' &&
+    Array.isArray(round.levelTimes) &&
     Array.isArray(round.escaped) &&
     [pose?.x, pose?.z, pose?.yaw].every((n) => typeof n === 'number' && Number.isFinite(n));
   return valid ? saved : undefined;

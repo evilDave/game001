@@ -45,10 +45,32 @@ export const MINIMAP_CONFIG = {
     background: 'rgba(10, 10, 6, 0.55)',
     /** The ring around the map's edge. */
     border: 'rgba(232, 226, 200, 0.7)',
-    /** Floor the player has seen. */
-    floor: 'rgba(214, 196, 130, 0.75)',
-    /** Walls next to floor the player has seen. */
-    wall: 'rgba(90, 76, 36, 0.95)',
+    /**
+     * Floor the player has seen: made from the level's floor covering's colour (its carpet or lino
+     * base colour), so each level's map matches its floor. Level 0's carpet gives
+     * rgba(214, 196, 130, 0.75).
+     */
+    floor: {
+      /** Turn the covering's hue by this much, degrees. */
+      hueShiftDegrees: 5.1,
+      /** Multiply the covering's saturation by this (capped at full). */
+      saturationTimes: 2.06,
+      /** The map colour's lightness, whatever the covering's, percent (0 black to 100 white). */
+      lightnessPercent: 67.5,
+      /** Opacity, 0 to 1. */
+      alpha: 0.75,
+    },
+    /**
+     * Walls next to floor the player has seen: made from the level's wall covering's colour (its
+     * wallpaper or paint base colour) in the same way. Level 0's wallpaper gives
+     * rgba(90, 76, 36, 0.95).
+     */
+    wall: {
+      hueShiftDegrees: -6.2,
+      saturationTimes: 0.97,
+      lightnessPercent: 24.7,
+      alpha: 0.95,
+    },
     /** The arrow marking the player. */
     player: '#ffffff',
     /** Office objects already looked at. */

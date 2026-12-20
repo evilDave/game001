@@ -5,11 +5,15 @@ import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
-import { cellCenter, isFloor, type Level } from './level';
+import { cellCenter, isFloor, type Facing, type GridPosition, type Level } from './level';
 import { BakedLighting } from './lighting';
+import { chairRowKind, chairRowPlacement, chairRowSize } from './chairs';
+import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import {
   createCarpetTexture,
   createCeilingTexture,
+  createLinoTexture,
+  createPaintTexture,
   createWallWearTexture,
   createWallpaperTexture,
   type CornerKind,
@@ -20,6 +24,7 @@ import type { LevelTheme } from '../config/theme';
 import { RENDERING_CONFIG } from '../config/rendering';
 import { color3 } from '../color';
 import type { Random } from '../random';
+import type { PropFactory } from '../props';
 
 /** Collects subdivided rectangles, with pre-worked-out lighting as vertex colours, into a mesh. */
 class SurfaceBuilder {
@@ -114,23 +119,30 @@ export class LevelMaterials {
   readonly ceiling: StandardMaterial;
   readonly walls: StandardMaterial;
   readonly panels: StandardMaterial;
+  /** Dead light panels: dull, giving no light. */
+  readonly deadPanels: StandardMaterial;
   readonly wear: WallWear;
 
   constructor(scene: Scene, theme: LevelTheme, cellSize: number, ceilingHeight: number) {
     const { textures } = theme;
-    this.floor = surfaceMaterial('carpet', createCarpetTexture(scene, textures.carpet), scene);
+    this.floor =
+      textures.floorKind === 'lino'
+        ? surfaceMaterial('lino', createLinoTexture(scene, textures.lino), scene)
+        : surfaceMaterial('carpet', createCarpetTexture(scene, textures.carpet), scene);
     this.ceiling = surfaceMaterial('ceiling', createCeilingTexture(scene, textures.ceiling), scene);
-    this.walls = surfaceMaterial(
-      'wallpaper',
-      createWallpaperTexture(scene, textures.wallpaper),
-      scene,
-    );
+    this.walls =
+      textures.wallKind === 'paint'
+        ? surfaceMaterial('paint', createPaintTexture(scene, textures.paint, ceilingHeight), scene)
+        : surfaceMaterial('wallpaper', createWallpaperTexture(scene, textures.wallpaper), scene);
     this.wear = createWallWearTexture(scene, textures.wallWear, cellSize, ceilingHeight);
     // The ambient texture multiplies the lit colour, so the wear darkens and tints the wallpaper.
     this.walls.ambientTexture = this.wear.texture;
     this.panels = new StandardMaterial('light-panel', scene);
     this.panels.disableLighting = true;
     this.panels.emissiveColor = color3(theme.lighting.panel.color);
+    this.deadPanels = new StandardMaterial('dead-light-panel', scene);
+    this.deadPanels.disableLighting = true;
+    this.deadPanels.emissiveColor = color3(theme.lighting.panel.deadColor);
   }
 }
 
@@ -157,13 +169,21 @@ export interface WallFace {
   normal: Vector3;
 }
 
+/** Everything made once for a level's theme and kept: its materials and its objects' factory. */
+export interface LevelLook {
+  materials: LevelMaterials;
+  props: PropFactory;
+}
+
 export interface BuiltLevel {
-  /** Meshes the player collides with (the walls, one per chunk). */
+  /** Meshes the player collides with: the walls (one per chunk) and the rows of chairs. */
   colliders: Mesh[];
-  /** Every wall face, in no particular order. */
+  /** Every wall face without chairs in front of it, in no particular order. */
   wallFaces: WallFace[];
   /** The level's lighting, for lighting objects placed in it. */
   lighting: BakedLighting;
+  /** Makes the level's objects, in its theme. */
+  props: PropFactory;
   /** Remove the level's meshes from the scene (the shared materials stay). */
   dispose(): void;
 }
@@ -172,9 +192,10 @@ export interface BuiltLevel {
 export function buildLevel(
   scene: Scene,
   level: Level,
-  materials: LevelMaterials,
+  look: LevelLook,
   random: Random,
 ): BuiltLevel {
+  const { materials } = look;
   const { cellSize: s, ceilingHeight: h } = level;
   const { lighting: lightingTheme, textures } = level.theme;
   const { chunkSizeCells, bakedLighting } = RENDERING_CONFIG;
@@ -183,9 +204,12 @@ export function buildLevel(
 
   const up = new Vector3(0, 1, 0);
   const down = new Vector3(0, -1, 0);
-  const fm = textures.carpet.metresPerRepeat;
+  const fm = (textures.floorKind === 'lino' ? textures.lino : textures.carpet).metresPerRepeat;
   const cm = textures.ceiling.metresPerRepeat;
-  const wm = textures.wallpaper.metresPerRepeat;
+  const painted = textures.wallKind === 'paint';
+  const wm = (painted ? textures.paint : textures.wallpaper).metresPerRepeat;
+  // Paint covers the wall's height once; wallpaper repeats up it as along it.
+  const wallV = (fv: number) => (painted ? fv : (fv * h) / wm);
 
   const chunks = new Map<
     string,
@@ -205,6 +229,10 @@ export function buildLevel(
     return chunk;
   };
   const wallFaces: WallFace[] = [];
+  // Wall faces with a row of chairs in front: the crack never opens there, out of reach.
+  const chairWalls = new Set(level.chairRows.map((c) => `${c.col},${c.row},${c.side}`));
+  const sideOf = (out: Step): Facing =>
+    out[1] < 0 ? 'north' : out[1] > 0 ? 'south' : out[0] > 0 ? 'east' : 'west';
 
   for (let row = 0; row < level.rows; row++) {
     for (let col = 0; col < level.cols; col++) {
@@ -256,10 +284,12 @@ export function buildLevel(
           n,
           bakedLighting.wallRows,
           normal,
-          (fu, fv) => [ua + (ub - ua) * fu, (fv * h) / wm],
+          (fu, fv) => [ua + (ub - ua) * fu, wallV(fv)],
           (fu, fv) => [rect.u0 + (rect.u1 - rect.u0) * fu, rect.v0 + (rect.v1 - rect.v0) * fv],
         );
-        wallFaces.push({ floorCenter: Vector3.Center(start, end), normal });
+        if (!chairWalls.has(`${col},${row},${sideOf(out)}`)) {
+          wallFaces.push({ floorCenter: Vector3.Center(start, end), normal });
+        }
       }
     }
   }
@@ -283,36 +313,59 @@ export function buildLevel(
     }
   }
 
-  // Light panels: glowing rectangles in the ceiling, where the lights are.
-  const panels = new SurfaceBuilder();
+  // Light panels: glowing rectangles in the ceiling, where the lights are, and dull ones where
+  // they are dead.
   const { panel } = lightingTheme;
-  for (const position of level.lights) {
-    const { x, z } = cellCenter(level, position);
-    panels.add(
-      new Vector3(
-        x - panel.widthMetres / 2,
-        h - panel.ceilingGapMetres,
-        z - panel.lengthMetres / 2,
-      ),
-      new Vector3(panel.widthMetres, 0, 0),
-      new Vector3(0, 0, panel.lengthMetres),
-      1,
-      1,
-      down,
-      (fu, fv) => [fu, fv],
-    );
-  }
-  if (!panels.isEmpty) {
-    const panelMesh = panels.build('light-panels', scene);
-    panelMesh.material = materials.panels;
+  const addPanels = (name: string, positions: GridPosition[], material: StandardMaterial) => {
+    const panels = new SurfaceBuilder();
+    for (const position of positions) {
+      const { x, z } = cellCenter(level, position);
+      panels.add(
+        new Vector3(
+          x - panel.widthMetres / 2,
+          h - panel.ceilingGapMetres,
+          z - panel.lengthMetres / 2,
+        ),
+        new Vector3(panel.widthMetres, 0, 0),
+        new Vector3(0, 0, panel.lengthMetres),
+        1,
+        1,
+        down,
+        (fu, fv) => [fu, fv],
+      );
+    }
+    if (panels.isEmpty) return;
+    const panelMesh = panels.build(name, scene);
+    panelMesh.material = material;
     panelMesh.isPickable = false;
     meshes.push(panelMesh);
+  };
+  addPanels('light-panels', level.lights, materials.panels);
+  addPanels('dead-light-panels', level.deadLights, materials.deadPanels);
+
+  // Rows of chairs, lit like the objects, each with an invisible box to collide with that also
+  // stops the "look closer" ray.
+  const chairs = level.theme.chairs;
+  const rowKind = chairRowKind(chairs, s);
+  const [along, tall, deep] = chairRowSize(chairs, s);
+  for (const chairRow of level.chairRows) {
+    const { x, z, yaw } = chairRowPlacement(level, chairRow, chairs);
+    meshes.push(look.props.create(rowKind, x, z, yaw, lighting).mesh);
+    const box = CreateBox('chair-row', { width: along, height: tall, depth: deep }, scene);
+    box.position.set(x, tall / 2, z);
+    box.rotation.y = yaw;
+    box.isVisible = false;
+    box.checkCollisions = true;
+    box.freezeWorldMatrix();
+    meshes.push(box);
+    colliders.push(box);
   }
 
   return {
     colliders,
     wallFaces,
     lighting,
+    props: look.props,
     dispose: () => {
       for (const mesh of meshes) mesh.dispose();
     },

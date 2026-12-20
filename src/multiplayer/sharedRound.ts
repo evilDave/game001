@@ -22,6 +22,8 @@ export interface SharedRoundHooks {
   changed(): void;
   /** The round is over for everyone. */
   over(ending: Ending): void;
+  /** Everyone is out of this level, which is not the last: the game moves on to the next. */
+  levelOver(): void;
   /**
    * Guest: this player did something the host must decide while the host is away: hold them on
    * "Waiting for the host…" (`waiting` true), or let them go (false).
@@ -219,6 +221,9 @@ export class SharedRound implements RoundRules {
         if (event.who !== you) {
           this.hooks.notice(TEXT.gotOut.replace('{name}', this.nameOf(event.who)));
         }
+        break;
+      case 'level-over':
+        this.hooks.levelOver();
         break;
       case 'round-over':
         this.hooks.over(event.ending);

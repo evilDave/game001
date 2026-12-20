@@ -11,8 +11,27 @@ export class RoomHum {
   private context: AudioContext | null = null;
   /** Fades everything out (see fadeOut) and back in. */
   private fade: GainNode | null = null;
+  /** The hum's own sound, into `fade`: replaced when the settings change. */
+  private master: GainNode | null = null;
+  /** The hum's sources, stopped when it is replaced. */
+  private sources: AudioScheduledSourceNode[] = [];
 
-  constructor(private readonly theme: HumTheme) {}
+  constructor(private theme: HumTheme) {}
+
+  /**
+   * Hum with `theme` from now on (a new level's). It changes at once if the hum is playing, so
+   * change it while it is faded out.
+   */
+  setTheme(theme: HumTheme) {
+    if (JSON.stringify(theme) === JSON.stringify(this.theme)) return;
+    this.theme = theme;
+    const ctx = this.context;
+    if (!ctx || !this.fade) return;
+    for (const source of this.sources) source.stop();
+    this.sources = [];
+    this.master?.disconnect();
+    this.build(ctx, this.fade);
+  }
 
   /** The audio context, once start() has made it; other sounds can play through it. */
   get audioContext(): AudioContext | null {
@@ -28,11 +47,23 @@ export class RoomHum {
       return;
     }
     this.context = new AudioContext();
-    this.build(this.context);
+    this.fade = this.context.createGain();
+    this.fade.connect(this.context.destination);
+    this.build(this.context, this.fade);
   }
 
   pause() {
     void this.context?.suspend();
+  }
+
+  /** Fade the hum back in over `seconds`, from where it is (after fadeOut). */
+  fadeIn(seconds: number) {
+    const ctx = this.context;
+    if (!ctx || !this.fade) return;
+    void ctx.resume();
+    this.fade.gain.cancelScheduledValues(ctx.currentTime);
+    this.fade.gain.setValueAtTime(this.fade.gain.value, ctx.currentTime);
+    this.fade.gain.linearRampToValueAtTime(1, ctx.currentTime + seconds);
   }
 
   /** Fade the hum out over `seconds` (until the next start). */
@@ -44,12 +75,12 @@ export class RoomHum {
     this.fade.gain.linearRampToValueAtTime(0, ctx.currentTime + seconds);
   }
 
-  private build(ctx: AudioContext) {
+  private build(ctx: AudioContext, destination: AudioNode) {
     const { theme } = this;
     const master = ctx.createGain();
     master.gain.value = theme.volume;
-    this.fade = ctx.createGain();
-    master.connect(this.fade).connect(ctx.destination);
+    master.connect(destination);
+    this.master = master;
 
     // The mains hum itself: a low sine.
     this.tone(ctx, 'sine', theme.mainsHz, theme.mainsGain, master);
@@ -73,6 +104,7 @@ export class RoomHum {
     airGain.gain.value = theme.air.gain;
     noise.connect(airFilter).connect(airGain).connect(master);
     noise.start();
+    this.sources.push(noise);
 
     // A slow, slight rise and fall in the overall level so it does not sound perfectly static.
     const wobble = ctx.createOscillator();
@@ -81,6 +113,7 @@ export class RoomHum {
     wobbleDepth.gain.value = theme.volume * theme.wobble.depth;
     wobble.connect(wobbleDepth).connect(master.gain);
     wobble.start();
+    this.sources.push(wobble);
   }
 
   private tone(
@@ -97,6 +130,7 @@ export class RoomHum {
     level.gain.value = gain;
     osc.connect(level).connect(destination);
     osc.start();
+    this.sources.push(osc);
   }
 
   /** White noise, in the range -1 to 1. */

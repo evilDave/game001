@@ -4,8 +4,10 @@ import {
   MULTIPLAYER_GENERATION_CONFIG,
   type GenerationConfig,
 } from '../config/generation';
+import { LEVELS } from '../config/levels';
 import { createRandom } from '../random';
 import { generateLevel } from './generate';
+import { levelGeneration } from './levels';
 import { cellCenter, isFloor, parseLevel } from './level';
 import { STEPS } from './randomSpawn';
 import { walkingDistances } from './walkingDistance';
@@ -19,6 +21,10 @@ const generate = (config: GenerationConfig, seed: number) =>
 describe.each([
   ['standard', GENERATION_CONFIG],
   ['multiplayer', MULTIPLAYER_GENERATION_CONFIG],
+  ...LEVELS.slice(1).flatMap((level, i): [string, GenerationConfig][] => [
+    [level.name, levelGeneration(i + 1, false)],
+    [`${level.name} multiplayer`, levelGeneration(i + 1, true)],
+  ]),
 ])('generateLevel with the %s config', (_, config) => {
   const seeds = Array.from({ length: SEEDS }, (_, seed) => seed);
 
@@ -64,6 +70,14 @@ describe.each([
     expect(tooClose).toEqual([]);
   });
 
+  it.each(seeds)('makes as many dead panels as configured, none lit (seed %i)', (seed) => {
+    const { lights, deadLights } = parseLevel(generate(config, seed));
+    if (config.lights.deadShare === 0) expect(deadLights).toEqual([]);
+    else expect(deadLights.length).toBeGreaterThan(0);
+    const lit = new Set(lights.map((l) => `${l.col},${l.row}`));
+    expect(deadLights.filter((d) => lit.has(`${d.col},${d.row}`))).toEqual([]);
+  });
+
   it.each(seeds)('starts the player facing open floor (seed %i)', (seed) => {
     const level = parseLevel(generate(config, seed));
     const { spawn } = level;
@@ -74,5 +88,20 @@ describe.each([
   it('makes the same map from the same seed, and a different one from another', () => {
     expect(generate(config, 1)).toEqual(generate(config, 1));
     expect(generate(config, 1).grid).not.toEqual(generate(config, 2).grid);
+  });
+});
+
+describe('parseLevel', () => {
+  it('reads a dead panel as floor with no light', () => {
+    const level = parseLevel({
+      name: 'dead',
+      cellSize: 2,
+      ceilingHeight: 2.7,
+      spawnFacing: 'east',
+      grid: ['#####', '#SdL#', '#####'],
+    });
+    expect(isFloor(level, 2, 1)).toBe(true);
+    expect(level.deadLights).toEqual([{ col: 2, row: 1 }]);
+    expect(level.lights).toEqual([{ col: 3, row: 1 }]);
   });
 });

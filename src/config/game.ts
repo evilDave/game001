@@ -69,6 +69,12 @@ export const GAME_CONFIG = {
     pauseButton: '❚❚',
     /** The escape screen; {time} becomes the time taken, as minutes:seconds. */
     escaped: 'Well done, you escaped in {time}.',
+    /**
+     * Under it, each level's time: {level} becomes the level's name and {time} its time, as
+     * minutes:seconds; the levels are joined by levelTimesSeparator.
+     */
+    levelTime: '{level}: {time}',
+    levelTimesSeparator: ' · ',
     /** The end screen when the creature catches the player. */
     caught: 'It caught you.',
     /** The start screen's buttons: play the normal game, or without the creature. */

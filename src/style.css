@@ -77,6 +77,18 @@ body {
   pointer-events: none;
 }
 
+/* The next level's name, in the white on the way to it (colour, size and opacity set in code). */
+#level-title {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  pointer-events: none;
+}
+
 /* The choice of playing with or without the creature, on the start and end screens. */
 .play-choice {
   display: flex;

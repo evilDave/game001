@@ -2,7 +2,14 @@ import type { Scene } from '@babylonjs/core/scene';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { RENDERING_CONFIG } from './config/rendering';
-import type { CarpetTheme, CeilingTheme, WallWearTheme, WallpaperTheme } from './config/theme';
+import type {
+  CarpetTheme,
+  CeilingTheme,
+  LinoTheme,
+  PaintTheme,
+  WallWearTheme,
+  WallpaperTheme,
+} from './config/theme';
 import { color3, rgba } from './color';
 import { smoothstep, valueNoise2D } from './noise';
 import { createRandom, type Random } from './random';
@@ -109,6 +116,18 @@ export function createCarpetTexture(scene: Scene, theme: CarpetTheme): DynamicTe
     wrappedCircle(ctx, size, random() * size, random() * size, radius);
   }
 
+  drawFlecks(ctx, size, random, flecks);
+  addNoise(ctx, size, random, theme.noiseAmount);
+  return toTexture('carpet', canvas, scene);
+}
+
+/** Scatter small light and dark flecks over the whole texture. */
+function drawFlecks(
+  ctx: CanvasRenderingContext2D,
+  size: number,
+  random: Random,
+  flecks: CarpetTheme['flecks'],
+) {
   const darkFleck = rgba(flecks.darkColor, flecks.darkOpacity);
   const lightFleck = rgba(flecks.lightColor, flecks.lightOpacity);
   for (let i = 0; i < flecks.count; i++) {
@@ -117,9 +136,71 @@ export function createCarpetTexture(scene: Scene, theme: CarpetTheme): DynamicTe
     const y = Math.floor(random() * size);
     ctx.fillRect(x, y, flecks.sizePx, flecks.sizePx);
   }
+}
+
+/** Speckled lino tiles, each a shade lighter or darker than the next, with thin seams. */
+export function createLinoTexture(scene: Scene, theme: LinoTheme): DynamicTexture {
+  const { resolution: size, seams } = theme;
+  const tile = size / theme.tilesPerRepeat;
+  const random = createRandom(theme.seed);
+  const [canvas, ctx] = createCanvas(size);
+
+  ctx.fillStyle = theme.baseColor;
+  ctx.fillRect(0, 0, size, size);
+  for (let row = 0; row < theme.tilesPerRepeat; row++) {
+    for (let col = 0; col < theme.tilesPerRepeat; col++) {
+      const shade = (random() - 0.5) * 2 * theme.tileShadeAmount;
+      ctx.fillStyle =
+        shade < 0 ? `rgba(0,0,0,${-shade / 255})` : `rgba(255,255,255,${shade / 255})`;
+      ctx.fillRect(col * tile, row * tile, tile, tile);
+    }
+  }
+  drawFlecks(ctx, size, random, theme.flecks);
+
+  // Seams along each tile's top and left edges, so the texture tiles seamlessly.
+  ctx.fillStyle = rgba(seams.color, seams.opacity);
+  for (let i = 0; i < theme.tilesPerRepeat; i++) {
+    ctx.fillRect(i * tile, 0, seams.widthPx, size);
+    ctx.fillRect(0, i * tile, size, seams.widthPx);
+  }
 
   addNoise(ctx, size, random, theme.noiseAmount);
-  return toTexture('carpet', canvas, scene);
+  return toTexture('lino', canvas, scene);
+}
+
+/**
+ * Painted walls: the texture covers the wall's whole height (`heightMetres`) once, with the
+ * darker band from the floor and the rail on top of it, and repeats along the wall.
+ */
+export function createPaintTexture(
+  scene: Scene,
+  theme: PaintTheme,
+  heightMetres: number,
+): DynamicTexture {
+  const { resolution: size, band, rail, rollerMarks } = theme;
+  const random = createRandom(theme.seed);
+  const [canvas, ctx] = createCanvas(size);
+  const pxPerMetre = size / heightMetres;
+
+  ctx.fillStyle = theme.baseColor;
+  ctx.fillRect(0, 0, size, size);
+  // The top of the canvas is the ceiling, the bottom the floor.
+  const bandTop = size - band.heightMetres * pxPerMetre;
+  ctx.fillStyle = band.color;
+  ctx.fillRect(0, bandTop, size, size - bandTop);
+
+  ctx.fillStyle = rgba(rollerMarks.color, rollerMarks.opacity);
+  for (let i = 0; i < rollerMarks.count; i++) {
+    const x = random() * size;
+    for (const dx of [-size, 0, size]) ctx.fillRect(x + dx, 0, rollerMarks.widthPx, size);
+  }
+
+  const railHeight = Math.max(1, rail.heightMetres * pxPerMetre);
+  ctx.fillStyle = rail.color;
+  ctx.fillRect(0, bandTop - railHeight, size, railHeight);
+
+  addNoise(ctx, size, random, theme.noiseAmount);
+  return toTexture('paint', canvas, scene);
 }
 
 /** Acoustic ceiling tiles in a metal grid. */

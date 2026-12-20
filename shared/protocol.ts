@@ -9,7 +9,7 @@
  */
 
 /** The version of the messages. A browser with a different version is told to reload. */
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 
 /** The path the game connects to for a multiplayer game (a WebSocket). */
 export const GAME_SOCKET_PATH = '/api/game';
