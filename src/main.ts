@@ -51,8 +51,9 @@ import type { RoundSnapshot } from './multiplayer/roundState';
 import type { RoundMessage } from './multiplayer/roundMessages';
 import type { PlayerId, Pose } from '../shared/protocol';
 import { hasLineOfSight } from './level/sight';
-import { OutScreen } from './multiplayer/outScreen';
-import { endingText, roundResult } from './multiplayer/ending';
+import { outCardText } from './multiplayer/outCard';
+import { endingText, levelWonText, roundResult, type CardText } from './multiplayer/ending';
+import { Card, type CardKind } from './card';
 import type { Ending } from './multiplayer/roundState';
 import { formatTime } from './formatTime';
 import { loadHostRound, saveHostRound as storeHostRound } from './multiplayer/hostRound';
@@ -62,14 +63,11 @@ import type { PlayerInfo } from '../shared/protocol';
 const canvas = document.getElementById('renderCanvas') as HTMLCanvasElement;
 const overlay = document.getElementById('overlay') as HTMLElement;
 const enterTitle = document.getElementById('enter-title') as HTMLElement;
-const endScreen = document.getElementById('end-screen') as HTMLElement;
-const endText = document.getElementById('end-text') as HTMLElement;
-const endDetail = document.getElementById('end-detail') as HTMLElement;
+/** The pause screen's buttons for another round, once a round is won: alone, and the host's. */
 const endPlayChoice = document.getElementById('end-play-choice') as HTMLElement;
-/** The multiplayer end screen: the host's button for the next round, or the guests' wait. */
 const mpEndChoice = document.getElementById('mp-end-choice') as HTMLElement;
-const mpEndWait = document.getElementById('mp-end-wait') as HTMLElement;
 const mpPlayAgain = document.getElementById('mp-play-again') as HTMLButtonElement;
+const mpPlayAgainWithout = document.getElementById('mp-play-again-without') as HTMLButtonElement;
 const playChoice = document.getElementById('play-choice') as HTMLElement;
 /** The start and end screens' buttons, each starting a round with or without the creature. */
 const playButtons: [id: string, label: string, again: boolean, withCreature: boolean][] = [
@@ -153,25 +151,88 @@ function captureMouse() {
 }
 const hud = new Hud(() => round.interact());
 const minimap = new Minimap(player, camera);
+/** The live card over the game when a level ends (add-creature-to-multiplayer design.md decision 13). */
+const card = new Card();
 /**
- * Show the end screen with `text`, and `detail` under it if given, and leave play. A multiplayer
- * round's end screen has no single-player buttons.
+ * Show a card of `kind` over the game, saying `text`, with `hint` under it if given. The game
+ * stays in view and the mouse captured, with the player held where they stand; Esc opens the pause
+ * screen over it.
  */
-function endRound(text: string, detail?: string, multiplayer = false) {
-  roundOver = true;
-  outScreen.show(false);
-  endText.textContent = text;
-  endDetail.textContent = detail ?? '';
-  endDetail.hidden = detail === undefined;
-  endPlayChoice.hidden = multiplayer;
-  // In multiplayer only the host starts the next round; guests wait for it.
-  const host = lobby.session?.isHost === true;
-  mpEndChoice.hidden = !multiplayer || !host;
-  mpEndWait.hidden = !multiplayer || host;
-  endScreen.hidden = false;
+function showCard(kind: CardKind, text: CardText, hint?: string) {
+  card.show(kind, text, hint);
+  player.hold();
   devMenu.close();
-  releaseMouse();
-  leaveTouchPlay();
+  refresh();
+}
+/** How to get to the pause screen's Play again buttons, by mouse or by touch. */
+function playAgainHint(): string {
+  const touch = document.body.classList.contains('touch-mode');
+  return touch ? GAME_CONFIG.text.playAgainHint.touch : GAME_CONFIG.text.playAgainHint.mouse;
+}
+/**
+ * The round is won: its card stays until the next round starts, from the pause screen's Play
+ * again (alone, or the host's); guests wait for the host.
+ */
+function showWon(text: CardText) {
+  roundOver = true;
+  const guest = lobby.inGame && lobby.session?.isHost !== true;
+  showCard('won', text, guest ? MULTIPLAYER_CONFIG.text.ending.waitForHost : playAgainHint());
+}
+/**
+ * The round is lost: its card shows for a while, then the first level's name in the white, and
+ * the round starts again there, the clock from 0 (by the host, for everyone, in multiplayer).
+ */
+function showLost(text: CardText) {
+  roundOver = true;
+  // A guest holds the host's welcome to the new round until the first level's name has shown.
+  movingOn = true;
+  titleShown = false;
+  showCard('lost', text);
+  later(GAME_CONFIG.cards.lostSeconds, () =>
+    throughWhiteTo(firstLevel(), () => {
+      if (!lobby.inGame) {
+        newRound(undefined, undefined, true);
+        started = true;
+        finishMovingOn();
+      } else if (lobby.session?.isHost) {
+        startRoundForEveryone(true);
+        finishMovingOn();
+      } else {
+        enterPendingWelcome();
+      }
+    }),
+  );
+}
+/**
+ * Bumped whenever a level starts or the game is left, so a step timed with later for the one
+ * before is dropped.
+ */
+let generation = 0;
+/** Take `step` after `seconds`, unless a level has started (or the game was left) meanwhile. */
+function later(seconds: number, step: () => void) {
+  const at = generation;
+  setTimeout(() => {
+    if (at === generation) step();
+  }, seconds * 1000);
+}
+/**
+ * Fade to white with level `number`'s name and hold this player still; once it has shown long
+ * enough, take `then` (which starts the level, and calls finishMovingOn).
+ */
+function throughWhiteTo(number: number, then: () => void) {
+  const { title } = ESCAPE_CONFIG.nextLevel;
+  movingOn = true;
+  titleShown = false;
+  card.hide();
+  player.hold();
+  devMenu.close();
+  setWhite(1, title.fadeInSeconds);
+  setLevelTitle(levelConfig(number).name, title.fadeInSeconds);
+  refresh();
+  later(title.holdSeconds, () => {
+    titleShown = true;
+    then();
+  });
 }
 const round = new EscapeRound(
   scene,
@@ -198,12 +259,11 @@ const round = new EscapeRound(
     // stays where they went in, so a player let in now appears there.
     // If that ended the round, its ending shows instead.
     if (lobby.inGame) {
-      // Everyone is out of this level: on to the next, from the white.
+      setWhite(0, ESCAPE_CONFIG.white.fadeOutSeconds);
       if (shared.state.levelOver) {
-        showNextLevelTitle();
+        showLevelWon();
         return;
       }
-      setWhite(0, ESCAPE_CONFIG.white.fadeOutSeconds);
       if (shared.state.ending) {
         showEnding(shared.state.ending);
         return;
@@ -216,14 +276,15 @@ const round = new EscapeRound(
       moveOn(seconds);
       return;
     }
-    // Gone through the last level's light: back to where they started, behind the win screen,
-    // as the white fades away.
+    // Gone through the last level's light: the win shows over the level as the white fades away.
     setWhite(0, ESCAPE_CONFIG.white.fadeOutSeconds);
-    player.reset(spawnOf(level));
-    endRound(
-      GAME_CONFIG.text.escaped.replace('{time}', formatTime(seconds)),
-      levelTimesText(levelTimes),
-    );
+    showWon({
+      title: GAME_CONFIG.text.won,
+      lines: [
+        GAME_CONFIG.text.escaped.replace('{time}', formatTime(seconds)),
+        levelTimesText(levelTimes),
+      ],
+    });
   },
   () => {
     // The hum cuts dead under the crash, and the audio keeps running until it has played out.
@@ -234,7 +295,10 @@ const round = new EscapeRound(
       caughtSoundPlaying = false;
       refresh();
     }, caughtSound.lengthSeconds * 1000);
-    endRound(GAME_CONFIG.text.caught);
+    // In multiplayer the caught player is out of the level and waits for the others
+    // (add-creature-to-multiplayer design.md decision 8); the host has been told.
+    if (lobby.inGame) showOutScreen();
+    else showLost({ title: GAME_CONFIG.text.lost, lines: [GAME_CONFIG.text.caught] });
   },
 );
 
@@ -259,16 +323,12 @@ function firstLevel(): number {
  * Make a map of level `number`, build it in the level's look, and start it with the player at its
  * start, `seconds` into the round. The map is `seeded` if given (the same seed and settings always
  * give the same map and objects), otherwise a fresh one of the kind chosen in the dev menu
- * (standard if none), from the level's own settings. A `multiplayer` level has no creature, nor
- * does a level without one. `rules` decide the key and the exit (single-player's if not given).
+ * (standard if none), from the level's own settings. The creature is on it if the level's config
+ * has it (and the round, see setWithCreature). `rules` decide the key, the exit and who moves the
+ * creature (single-player's if not given).
  */
-function startLevel(
-  number: number,
-  seeded?: SeededMap,
-  multiplayer = false,
-  rules?: RoundRules,
-  seconds = 0,
-) {
+function startLevel(number: number, seeded?: SeededMap, rules?: RoundRules, seconds = 0) {
+  generation++;
   levelNumber = number;
   levelStartSeconds = seconds;
   seededMap = seeded;
@@ -285,23 +345,24 @@ function startLevel(
   chime.setTheme(theme.audio.chime);
   player.reset(spawnOf(level));
   footsteps.reset();
-  round.start(level, built, random, config.creature && !multiplayer, rules, seconds);
+  round.start(level, built, random, config.creature, rules, seconds);
 }
 
 /**
  * Start a new round: on the level of `seeded` if given, otherwise the first level. See startLevel.
  * While `arriving` on the next level of a multiplayer round, the white and its name stay up.
  */
-function newRound(seeded?: SeededMap, multiplayer = false, rules?: RoundRules, arriving = false) {
+function newRound(seeded?: SeededMap, rules?: RoundRules, arriving = false) {
   levelTimes = [];
   if (!arriving) {
     movingOn = false;
+    titleShown = false;
     pendingWelcome = undefined;
     setLevelTitle(undefined);
     setWhite(0);
   }
-  startLevel(seeded?.level ?? firstLevel(), seeded, multiplayer, rules);
-  outScreen.show(false);
+  startLevel(seeded?.level ?? firstLevel(), seeded, rules);
+  card.hide();
   started = false;
   refresh();
 }
@@ -313,38 +374,28 @@ function newRound(seeded?: SeededMap, multiplayer = false, rules?: RoundRules, a
  */
 function moveOn(seconds: number) {
   const next = levelNumber + 1;
-  const { title } = ESCAPE_CONFIG.nextLevel;
-  movingOn = true;
-  player.hold();
-  setLevelTitle(levelConfig(next).name, title.fadeInSeconds);
-  setTimeout(() => {
-    // A new round was started meanwhile (from the dev menu): it wins.
-    if (!movingOn) return;
-    startLevel(next, undefined, false, undefined, seconds);
-    movingOn = false;
-    setLevelTitle(undefined, ESCAPE_CONFIG.white.fadeOutSeconds);
-    setWhite(0, ESCAPE_CONFIG.white.fadeOutSeconds);
-    if (player.isActive) hum.fadeIn(ESCAPE_CONFIG.nextLevel.humFadeInSeconds);
-    refresh();
-  }, title.holdSeconds * 1000);
+  throughWhiteTo(next, () => {
+    startLevel(next, undefined, undefined, seconds);
+    finishMovingOn();
+  });
 }
 /** Where the other players in a multiplayer game stand, and sending them where this one does. */
 const otherPoses = new OtherPoses();
 const poseSender = new PoseSender();
 const otherPlayers = new OtherPlayers(scene, otherPoses);
 const bumps = new Bumps(() => gruntSound.play());
-const outScreen = new OutScreen();
+/** The out card's list, brought up to date, while it shows. */
 function updateOutScreen() {
-  const session = lobby.session;
-  if (session && outScreen.shown) outScreen.update(session.players, shared.state, session.you);
+  if (card.kind === 'out') card.show('out', outText());
 }
-/** Out of a multiplayer round: wait for the others on the screen saying who is out. */
+/** What the out card says: who is out, caught or still inside. */
+function outText(): CardText {
+  const session = lobby.session!;
+  return outCardText(session.players, shared.state, session.you, shared.isCaught);
+}
+/** Out of a multiplayer level: wait for the others on the card saying who is out. */
 function showOutScreen() {
-  outScreen.show(true);
-  updateOutScreen();
-  devMenu.close();
-  releaseMouse();
-  leaveTouchPlay();
+  showCard('out', outText());
 }
 /** Hold this player still: their control stops, and a screen over the game says why. */
 function holdStill() {
@@ -380,38 +431,41 @@ let pendingWelcome: Extract<RoundMessage, { type: 'welcome' }> | undefined;
 /** Multiplayer: whether this player's way to the next level has shown its name long enough. */
 let titleShown = false;
 /**
- * Multiplayer: everyone is out of this level, which is not the last, so the whole game moves on
- * to the next together (design decision 43). A player still being pulled into the light finishes
- * first (the escape handler carries on from there).
+ * Multiplayer: this level is won and is not the last, so the whole game moves on to the next
+ * together (design decision 43). A player still being pulled into the light finishes first (the
+ * escape handler carries on from there).
  */
 function moveOnTogether() {
   movingOn = true;
   titleShown = false;
-  if (!round.isEscaping) showNextLevelTitle();
+  if (!round.isEscaping) showLevelWon();
 }
 /**
- * Multiplayer, on the way to the next level: fade to white with its name. Then the host starts
- * it for everyone; a guest enters it when the host's welcome is here.
+ * Multiplayer: show how the level was won, as this player sees it, then fade to white with the
+ * next level's name. Then the host starts it for everyone; a guest enters it when the host's
+ * welcome is here (add-creature-to-multiplayer design.md decision 13).
  */
-function showNextLevelTitle() {
-  const { title } = ESCAPE_CONFIG.nextLevel;
-  outScreen.show(false);
-  devMenu.close();
-  player.hold();
-  setWhite(1, title.fadeInSeconds);
-  setLevelTitle(levelConfig(levelNumber + 1).name, title.fadeInSeconds);
-  refresh();
-  setTimeout(() => {
-    if (!movingOn) return;
-    titleShown = true;
-    if (lobby.session?.isHost) {
-      startNextLevelForEveryone();
-    } else if (pendingWelcome) {
-      const welcome = pendingWelcome;
-      pendingWelcome = undefined;
-      enterRound(welcome);
-    }
-  }, title.holdSeconds * 1000);
+function showLevelWon() {
+  movingOn = true;
+  titleShown = false;
+  const session = lobby.session!;
+  const { escaped, caught, inside } = shared.state.outcomes(session.players.keys());
+  const seconds = shared.state.levelTimes.at(-1)?.seconds ?? 0;
+  const nameOf = (id: PlayerId) => shared.nameOf(id);
+  const outcomes = { escaped, caught, abandoned: inside };
+  showCard('level-won', levelWonText(outcomes, seconds, session.you, nameOf));
+  later(GAME_CONFIG.cards.levelWonSeconds, () =>
+    throughWhiteTo(levelNumber + 1, () => {
+      if (lobby.session?.isHost) startNextLevelForEveryone();
+      else enterPendingWelcome();
+    }),
+  );
+}
+/** Guest: enter the level the host's welcome, kept while its name showed, is for. */
+function enterPendingWelcome() {
+  const welcome = pendingWelcome;
+  pendingWelcome = undefined;
+  if (welcome) enterRound(welcome);
 }
 /** The next level shows: the white and its name fade away. */
 function finishMovingOn() {
@@ -446,14 +500,16 @@ function startNextLevelForEveryone() {
 }
 /** Show how a multiplayer round ended, as this player sees it. */
 function showEnding(ending: Ending) {
-  const { title, detail } = endingText(ending, lobby.session?.you, (id) => shared.nameOf(id));
-  endRound(title, detail, true);
+  const text = endingText(ending, lobby.session?.you, (id) => shared.nameOf(id));
+  if (ending.outcome === 'caught') showLost(text);
+  else showWon(text);
 }
 // Host: keep the round as it is when the page goes, before the lobby (whose own listener is added
 // after this one) closes the connection.
 window.addEventListener('pagehide', () => saveHostRound());
 const lobby = new Lobby({
-  hostStarted: () => {
+  hostStarted: (withCreature) => {
+    hostWithCreature = withCreature;
     newMultiplayerRound();
     lobby.session?.sendRoundStarted();
     enterGame();
@@ -466,8 +522,8 @@ const lobby = new Lobby({
   holdStill: () => holdStill(),
   guestAccepted: (welcome) => enterRound(welcome),
   leftGame: () => {
-    outScreen.show(false);
-    endScreen.hidden = true;
+    generation++;
+    card.hide();
     otherPoses.clear();
     otherPlayers.clear();
     bumps.clear();
@@ -477,12 +533,12 @@ const lobby = new Lobby({
   },
   backToStart: () => {
     roundOver = false;
-    endScreen.hidden = true;
     newRound();
   },
   notice: (text) => hud.showMessage(text, MULTIPLAYER_CONFIG.noticeSeconds),
   playerJoined: (p) => {
     poseSender.resend();
+    shared.resendCreature();
     shared.playerJoined(p);
   },
   playerLeft: (p) => {
@@ -493,6 +549,7 @@ const lobby = new Lobby({
   playerAway: (p) => shared.playerAway(p.id, true),
   playerBack: (p) => {
     poseSender.resend();
+    shared.resendCreature();
     shared.playerAway(p.id, false);
   },
   pose: (from, pose) => otherPoses.receive(from, pose, performance.now() / 1000),
@@ -539,7 +596,7 @@ function standingExcept(except: PlayerId): { x: number; z: number }[] {
   const standing: { x: number; z: number }[] = [player.position];
   for (const [id, poses] of otherPoses.all) {
     const latest = poses.at(-1);
-    if (latest && id !== except && !shared.state.escaped.has(id)) standing.push(latest.pose);
+    if (latest && id !== except && !shared.state.isOut(id)) standing.push(latest.pose);
   }
   return standing;
 }
@@ -592,7 +649,7 @@ function othersStanding(): { x: number; z: number }[] {
   const standing: { x: number; z: number }[] = [];
   for (const [id, poses] of otherPoses.all) {
     const latest = poses.at(-1);
-    if (latest && !shared.state.escaped.has(id)) standing.push(latest.pose);
+    if (latest && !shared.state.isOut(id)) standing.push(latest.pose);
   }
   return standing;
 }
@@ -606,14 +663,14 @@ function enterRound(welcome: Extract<RoundMessage, { type: 'welcome' }>) {
     refreshRound(welcome);
     return;
   }
-  // On the way to the next level: enter it once its name has shown (design decision 43).
-  const arriving = movingOn && welcome.map.level > levelNumber;
+  // On the way to the next level, or back to the first after a loss: enter it once its name has
+  // shown (design decision 43).
+  const arriving = movingOn;
   if (arriving && !titleShown) {
     pendingWelcome = welcome;
     return;
   }
   roundOver = false;
-  endScreen.hidden = true;
   newMultiplayerRound(welcome.map, welcome.seconds, welcome.round, arriving);
   otherPoses.clear();
   poseSender.resend();
@@ -633,17 +690,31 @@ function followHostRound(snapshot: RoundSnapshot, returning: boolean) {
   if (snapshot.ending) {
     if (roundOver) return;
     round.end();
-    if (returning) showEnding(snapshot.ending);
-    else endRound(MULTIPLAYER_CONFIG.text.ending.joinedAfter, undefined, true);
+    if (returning) {
+      showEnding(snapshot.ending);
+    } else {
+      roundOver = true;
+      const text = { title: MULTIPLAYER_CONFIG.text.ending.joinedAfter, lines: [] };
+      showCard('joined-after', text, MULTIPLAYER_CONFIG.text.ending.waitForHost);
+    }
     return;
   }
   if (snapshot.levelOver) {
     if (!movingOn) moveOnTogether();
     return;
   }
-  const out = you !== undefined && snapshot.escaped.includes(you);
-  if (out && !outScreen.shown && !escaping) showOutScreen();
-  else if (!out && outScreen.shown) outScreen.show(false);
+  const out = you !== undefined && isOutIn(snapshot, you);
+  if (out && card.kind !== 'out' && !escaping) {
+    showOutScreen();
+  } else if (!out && card.kind === 'out') {
+    card.hide();
+    player.letGo();
+    refresh();
+  }
+}
+/** Whether player `id` is out of the level in `snapshot`: through the crack, or caught. */
+function isOutIn(snapshot: RoundSnapshot, id: PlayerId): boolean {
+  return snapshot.escaped.includes(id) || (snapshot.caught ?? []).includes(id);
 }
 /**
  * Guest: the host's round, sent to bring this player into line with it (add-rejoining design.md decision 8),
@@ -692,6 +763,7 @@ function saveHostRound() {
     startedAt: roundStartedAt,
     round: shared.snapshot(),
     pose: { ...player.position, yaw: player.yawRadians },
+    creature: round.creaturePlace,
   });
 }
 /**
@@ -706,11 +778,11 @@ function carryOnHostRound(): boolean {
   const saved = loadHostRound(session.secret);
   if (!saved || saved.code !== session.code) return false;
   roundOver = false;
-  endScreen.hidden = true;
   newMultiplayerRound(saved.map, (Date.now() - saved.startedAt) / 1000, saved.round);
   otherPoses.clear();
   poseSender.resend();
   player.reset(saved.pose);
+  if (saved.creature) round.moveCreature(saved.creature);
   const you = session.you;
   if (saved.round.ending) {
     round.end();
@@ -718,7 +790,7 @@ function carryOnHostRound(): boolean {
   } else if (saved.round.levelOver) {
     round.end();
     moveOnTogether();
-  } else if (you !== undefined && saved.round.escaped.includes(you)) {
+  } else if (you !== undefined && isOutIn(saved.round, you)) {
     showOutScreen();
   }
   refreshGuests();
@@ -729,20 +801,21 @@ function carryOnHostRound(): boolean {
  * Host: start the next round for everyone still in the game, on a fresh map, and enter it. Each
  * guest is sent it, with a spot of their own beside the host.
  */
-function playAgainTogether() {
+function playAgainTogether(withCreature: boolean) {
+  hostWithCreature = withCreature;
   if (startRoundForEveryone()) enterGame();
 }
 /**
  * Host: start a new round for everyone still in the game, on a fresh map, ready to enter with a
- * click or tap. Each guest is sent it, with a spot of their own beside the host. Returns false if
- * this player is not the host of a game.
+ * click or tap. Each guest is sent it, with a spot of their own beside the host. While `arriving`
+ * back on the first level after a loss, the white and its name stay up. Returns false if this
+ * player is not the host of a game.
  */
-function startRoundForEveryone(): boolean {
+function startRoundForEveryone(arriving = false): boolean {
   const session = lobby.session;
   if (!session?.isHost || !session.inGame) return false;
   roundOver = false;
-  endScreen.hidden = true;
-  newMultiplayerRound();
+  newMultiplayerRound(undefined, 0, undefined, arriving);
   session.sendRoundStarted();
   otherPoses.clear();
   poseSender.resend();
@@ -766,11 +839,16 @@ function sendWelcomeBeside(session: NonNullable<typeof lobby.session>, seconds: 
   }
 }
 mpPlayAgain.textContent = MULTIPLAYER_CONFIG.text.ending.playAgain;
-mpEndWait.textContent = MULTIPLAYER_CONFIG.text.ending.waitForHost;
-mpPlayAgain.addEventListener('click', (e) => {
-  e.stopPropagation();
-  playAgainTogether();
-});
+mpPlayAgainWithout.textContent = MULTIPLAYER_CONFIG.text.ending.playAgainWithoutCreature;
+for (const [button, withCreature] of [
+  [mpPlayAgain, true],
+  [mpPlayAgainWithout, false],
+] as const) {
+  button.addEventListener('click', (e) => {
+    e.stopPropagation();
+    playAgainTogether(withCreature);
+  });
+}
 // Walking into another player's figure stops this player (its hitbox), and both grunt.
 player.onCollide((mesh) => {
   const other = otherPlayers.playerOf(mesh);
@@ -787,12 +865,19 @@ lobby.begin();
 /** Show the start screen and play the hum to match whether the player is in the game. */
 function refresh() {
   const active = player.isActive;
-  overlay.hidden = active || roundOver || escaping || outScreen.shown;
+  // A card over the game stays in view under the pause screen (add-creature-to-multiplayer
+  // design.md decision 13).
+  overlay.hidden = active || escaping;
+  card.setCovered(!overlay.hidden);
   playChoice.hidden = started;
+  // Once a round is won, the pause screen offers the next: alone, or the host's for everyone.
+  const won = card.kind === 'won';
+  endPlayChoice.hidden = !won || lobby.inGame;
+  mpEndChoice.hidden = !won || !lobby.inGame || lobby.session?.isHost !== true;
   // The pause screen of a multiplayer game shows the host the invite code.
   lobby.showOnPause(started && !overlay.hidden);
   updateHostPanel();
-  if (active && !movingOn) hum.start();
+  if (active && !movingOn && !card.shown) hum.start();
   else if (!active && !escaping && !caughtSoundPlaying) hum.pause();
   // Every other sound plays through the hum's audio, so it pauses with it.
   if (hum.audioContext) {
@@ -838,8 +923,8 @@ function enterGame() {
   } else {
     captureMouse();
   }
-  // On the way to the next level the hum stays faded out until it shows.
-  if (!movingOn) hum.start();
+  // On the way to the next level, and while a card shows, the hum stays faded out.
+  if (!movingOn && !card.shown) hum.start();
   refresh();
 }
 // Before a round starts only the play buttons start it; once started, a click anywhere resumes.
@@ -855,10 +940,17 @@ function play(withCreature: boolean) {
 }
 
 /**
+ * Host: whether the next new round has the creature, as the host chose when starting the game or
+ * playing again (add-creature-to-multiplayer design.md decision 10). The admin's dev menu can take
+ * it out for everyone.
+ */
+let hostWithCreature = true;
+
+/**
  * Start a multiplayer round on `seeded`, by default a fresh multiplayer map, `seconds` after the
- * round began (0 for the host starting it), in the state `snapshot` describes if it is under way.
- * It is played without the creature, with the shared rules, and nobody can pause it: its clock
- * runs on while this player is out of the game.
+ * round began (0 for the host starting it), in the state `snapshot` describes if it is under way,
+ * by default a new round with the creature if the host chose it. It is played with the shared
+ * rules, and nobody can pause it: its clock runs on while this player is out of the game.
  */
 function newMultiplayerRound(
   seeded: SeededMap = {
@@ -870,20 +962,29 @@ function newMultiplayerRound(
   snapshot?: RoundSnapshot,
   arriving = false,
 ) {
-  newRound(seeded, true, shared, arriving);
+  const session = lobby.session!;
+  const state: RoundSnapshot = snapshot ?? {
+    level: seeded.level,
+    levelTimes: [],
+    holders: [],
+    escaped: [],
+    caught: [],
+    creature: hostWithCreature && dev.creature,
+  };
+  // Before the level is built: the round asks who moves the creature as it starts.
+  shared.attach(session);
+  round.setWithCreature(state.creature === true);
+  newRound(seeded, shared, arriving);
   round.runClockFrom(seconds);
   roundStartedAt = Date.now() - seconds * 1000;
-  shared.start(
-    lobby.session!,
-    snapshot ?? { level: seeded.level, levelTimes: [], holders: [], escaped: [] },
-  );
+  shared.start(session, state);
   started = true;
 }
 
 const devMenu = new DevMenu({
   newRound: () => newRound(),
   glitchKey: () => round.glitchKey(),
-  canOpenLive: () => player.isActive && !roundOver && !escaping && !outScreen.shown,
+  canOpenLive: () => player.isActive && !card.shown && !movingOn && !escaping,
   openedLive: () => {
     // Playing on while the mouse is free for the menu.
     player.setDevMenuOpen(true);
@@ -915,7 +1016,6 @@ for (const [id, label, again, withCreature] of playButtons) {
     e.stopPropagation();
     if (again) {
       roundOver = false;
-      endScreen.hidden = true;
       newRound();
     }
     play(withCreature);
@@ -951,8 +1051,7 @@ engine.runRenderLoop(() => {
     const view = player.position;
     // Players who are out of the round are no longer seen.
     const inside = new Map<PlayerId, PlayerInfo>();
-    for (const [id, info] of session.players)
-      if (!shared.state.escaped.has(id)) inside.set(id, info);
+    for (const [id, info] of session.players) if (!shared.state.isOut(id)) inside.set(id, info);
     otherPlayers.update(
       performance.now() / 1000,
       inside,
@@ -960,12 +1059,13 @@ engine.runRenderLoop(() => {
       view.x,
       view.z,
       session.away,
+      shared.state.holders,
     );
   }
   minimap.setOthers(otherPlayers.drawn);
   round.update(dt);
   // The level's far-off chime counts down only while the player is in the level.
-  if (player.isActive && !roundOver && !escaping && !movingOn && !round.isEscaping)
+  if (player.isActive && !card.shown && !escaping && !movingOn && !round.isEscaping)
     chime.update(dt);
   // The host passes keys on between players who touch.
   if (session?.isHost && session.inGame && !roundOver) {

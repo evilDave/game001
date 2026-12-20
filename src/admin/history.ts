@@ -307,12 +307,23 @@ function roundText(round: AdminHistoryRound): string {
     case 'not-finished':
       return `${start} ${TEXT.notFinished}`;
     case 'won':
-      return `${start} ${TEXT.won.replace('{time}', formatTime(round.seconds))}`;
-    case 'abandoned':
+      return round.caught.length === 0
+        ? `${start} ${TEXT.won.replace('{time}', formatTime(round.seconds))}`
+        : `${start} ${TEXT.wonCaught
+            .replace('{time}', formatTime(round.seconds))
+            .replace('{names}', round.caught.join(', '))}`;
+    case 'abandoned': {
+      const caught =
+        round.caught.length === 0
+          ? ''
+          : TEXT.abandonedCaught.replace('{names}', round.caught.join(', '));
       return `${start} ${TEXT.abandoned
         .replace('{names}', round.abandoned.join(', '))
         .replace('{escaped}', String(round.escaped))
         .replace('{players}', String(round.players))
-        .replace('{time}', formatTime(round.seconds))}`;
+        .replace('{time}', formatTime(round.seconds))}${caught}`;
+    }
+    case 'caught':
+      return `${start} ${TEXT.caught.replace('{time}', formatTime(round.seconds))}`;
   }
 }

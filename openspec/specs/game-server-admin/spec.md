@@ -111,10 +111,9 @@ already running are not affected.
 
 The server SHALL keep a history of every game started: when, the host's name and address, how
 long it lasted, the most players it had, each player who was accepted, refused, left or was
-removed (with name, address and time), and how each round ended (everyone escaped and the time,
-or who was abandoned and the score, or not finished). The host's browser SHALL tell the server
-when each round starts, so that a round still going when the game ends is recorded as not
-finished.
+removed, and how each round ended (won, abandoned, caught by the creature or not finished, with
+its time, score and the names left behind or caught). The host's browser SHALL tell the server
+when each round starts, so that a round still going is recorded as not finished.
 
 #### Scenario: A finished game
 
@@ -128,6 +127,17 @@ finished.
 - **WHEN** a host plays two rounds in one game, the first won and the second ending with a player
   abandoned
 - **THEN** the game's history lists both rounds with their own results
+
+#### Scenario: Won with someone caught
+
+- **WHEN** a round is won with Sam caught on the last level
+- **THEN** the game's history shows the round as won, with its time, and that the creature caught
+  Sam
+
+#### Scenario: Lost to the creature
+
+- **WHEN** the creature catches everyone in a round
+- **THEN** the game's history shows the round as caught by the creature, with its time
 
 #### Scenario: A round cut short
 

@@ -27,21 +27,12 @@
     </div>
     <div id="into-light"></div>
     <p id="level-title"></p>
-    <div id="end-screen" class="screen" hidden>
-      <p id="end-text" class="title"></p>
-      <p id="end-detail" hidden></p>
-      <div id="end-play-choice" class="play-choice">
-        <button id="play-again" class="play-button" type="button"></button>
-        <button id="play-again-without" class="play-button" type="button"></button>
+    <div id="card" hidden>
+      <div id="card-panel">
+        <p id="card-title"></p>
+        <div id="card-lines"></div>
+        <p id="card-hint" hidden></p>
       </div>
-      <div id="mp-end-choice" class="play-choice" hidden>
-        <button id="mp-play-again" class="play-button" type="button"></button>
-      </div>
-      <p id="mp-end-wait" hidden></p>
-    </div>
-    <div id="out-screen" class="screen" hidden>
-      <p id="out-title" class="title"></p>
-      <ul id="out-list"></ul>
     </div>
     <div id="overlay" class="screen">
       <p id="enter-title" class="title"></p>
@@ -58,10 +49,19 @@
           </label>
           <div class="play-choice">
             <button id="mp-start" class="play-button" type="button"></button>
+            <button id="mp-start-without" class="play-button" type="button"></button>
             <button id="mp-join" class="play-button" type="button"></button>
           </div>
           <p id="mp-start-status" class="status" hidden></p>
         </div>
+      </div>
+      <div id="end-play-choice" class="play-choice" hidden>
+        <button id="play-again" class="play-button" type="button"></button>
+        <button id="play-again-without" class="play-button" type="button"></button>
+      </div>
+      <div id="mp-end-choice" class="play-choice" hidden>
+        <button id="mp-play-again" class="play-button" type="button"></button>
+        <button id="mp-play-again-without" class="play-button" type="button"></button>
       </div>
       <div id="invite" hidden>
         <p id="invite-code"></p>

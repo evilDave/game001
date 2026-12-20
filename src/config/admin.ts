@@ -154,7 +154,14 @@ export const ADMIN_CONFIG = {
       playing: 'being played',
       notFinished: 'not finished',
       won: 'won, everyone out in {time}',
-      abandoned: '{names} abandoned, {escaped} of {players} out, after {time}',
+      /** Won with some caught by the creature on the last level. */
+      wonCaught: 'won in {time}, {names} caught',
+      /** Won, with {names} left behind on the last level (add-creature-to-multiplayer decision 13). */
+      abandoned: 'won in {time}, {names} left behind, {escaped} of {players} out',
+      /** After abandoned, when the creature caught some on that level. */
+      abandonedCaught: ', {names} caught',
+      /** Lost: the creature caught everyone still inside a level, and nobody got out. */
+      caught: 'lost, all caught by the creature after {time}',
     },
   },
 };

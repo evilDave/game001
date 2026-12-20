@@ -81,7 +81,29 @@ export const MULTIPLAYER_CONFIG = {
       /** How far the band sits above the middle of the head, metres. */
       raiseMetres: 0.02,
     },
-    /** Sides around round parts (legs, arms, head). */
+    /**
+     * The key a player holds, in their figure's right hand while they hold one, so the others can
+     * see who has a key: a ring at the hand, and a shaft with two teeth hanging below it, upright
+     * across the figure. Larger than a real key, to be seen from a distance.
+     */
+    key: {
+      color: '#e0b84a',
+      ringDiameterMetres: 0.09,
+      ringThicknessMetres: 0.022,
+      shaftLengthMetres: 0.13,
+      shaftThicknessMetres: 0.022,
+      toothLengthMetres: 0.04,
+      /** Gap between the teeth along the shaft, metres. */
+      toothGapMetres: 0.03,
+      /** How far in front of the arm the key is held, metres. */
+      forwardMetres: 0.06,
+      /**
+       * The least light the key takes, as a share of full light (0 to 1), so a key stays easy to
+       * see in the dark stretches.
+       */
+      minLight: 0.6,
+    },
+    /** Sides around round parts (legs, arms, head, the key's ring). */
     segments: 12,
     /**
      * Light on a surface facing straight down, as a share of one facing straight up (0 to 1);
@@ -242,6 +264,8 @@ export const MULTIPLAYER_CONFIG = {
     heading: 'Play with friends',
     nameLabel: 'Your name',
     startGame: 'Start a multiplayer game',
+    /** Starting a multiplayer game whose first round has no creature (decision 30). */
+    startGameWithoutCreature: 'Start without the creature',
     joinGame: 'Join a game',
     /** Shown while the server is creating the host's game. */
     starting: 'Starting a game…',
@@ -296,36 +320,57 @@ export const MULTIPLAYER_CONFIG = {
     keyFound: '{name} found the key. Look for the crack of light.',
     keyCopied: '{name} gave you a copy of the key.',
     keyPassed: '{name} left the game, so their key passed to you.',
+    /** When the creature caught the last key holder inside. */
+    keyPassedCaught: 'It caught {name}, so their key passed to you.',
     gotOut: '{name} got out.',
+    /** To the others when the creature catches a player. */
+    caught: 'It caught {name}.',
     needKey: 'You need a key to go through.',
     /** Stands in for the name of a player who is no longer known. */
     someone: 'Someone',
     /** The screen an escaped player waits on, listing every player in the game. */
     out: {
       title: 'You got out. Waiting for the others…',
+      /** The title for a player the creature caught. */
+      caughtTitle: 'It caught you. Waiting for the others…',
       /** One line per player. {name} becomes their name. */
       player: {
         out: '{name}: out',
+        caught: '{name}: caught',
         withKey: '{name}: inside, has a key',
         withoutKey: '{name}: inside, no key',
       },
       /** After this player's own name, as in "Sam (you): out". */
       you: ' (you)',
     },
-    /** The end of a multiplayer round. {time} becomes the round's time, as minutes:seconds. */
+    /**
+     * How a level or the round ended, on the card under the won or lost heading
+     * (add-creature-to-multiplayer design.md decision 13). {time} becomes the level's time (or the
+     * round's, on the last level), as minutes:seconds, and {names} the names.
+     */
     ending: {
-      won: 'Everyone escaped in {time}.',
-      /** To those who got out. {names} becomes who was left behind. */
-      abandoned: 'You abandoned {names}. But at least you survived, yay.',
-      /** Under it: how many got out, of everyone in the game. */
+      /** A won level or round, as each player sees it. */
+      won: {
+        everyoneOut: 'Everyone got out in {time}.',
+        /** To those who got out, followed by who was caught and who was left behind. */
+        youGotOut: 'You got out in {time}.',
+        othersCaught: 'It caught {names}.',
+        othersLeft: 'You left {names} behind.',
+        youWereCaught: 'It caught you, but the others got out in {time}.',
+        youWereLeft: 'The others left without you, but they got out in {time}.',
+      },
+      /** Under it, unless everyone got out: how many got out, of everyone in the game. */
       score: 'Score: {escaped} of {total}',
-      /** To those left behind. */
-      leftBehind: 'The others left without you.',
+      /** A lost round: the creature caught everyone still inside, and nobody got out. */
+      allCaught: 'It caught everyone.',
+      /** Under allCaught: the round's time. */
+      allCaughtTime: 'Time: {time}',
       /** Joining a list of names: between all but the last two, and before the last. */
       namesSeparator: ', ',
       namesLastSeparator: ' and ',
-      /** The host's button for the next round. */
+      /** The host's buttons for the next round, with the creature and without it. */
       playAgain: 'Play again',
+      playAgainWithoutCreature: 'Play again without the creature',
       /** What guests see instead, while the host decides. */
       waitForHost: 'Waiting for the host to start the next round.',
       /** To a player let in after the round ended (who also sees waitForHost). */
@@ -350,6 +395,7 @@ export const MULTIPLAYER_CONFIG = {
       inside: 'inside, no key',
       withKey: 'inside, has a key',
       out: 'out',
+      caught: 'caught',
       /** Heading of the players asking to join, each with yes and no. */
       waitingTitle: 'Asking to join',
       yes: 'Yes',

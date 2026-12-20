@@ -54,18 +54,54 @@ body {
   opacity: 0.7;
 }
 
-#end-screen,
-#out-screen {
-  cursor: default;
+/*
+ * The live card over the game when a level ends (add-creature-to-multiplayer design.md decision
+ * 13): the game stays in view around it, and play goes on underneath.
+ */
+#card {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  text-align: center;
+  color: #e8e2c8;
+  font-family: system-ui, sans-serif;
 }
 
-/* Who is out and who is still inside, on the screen of a player who got out. */
-#out-list {
-  margin: 0.8em 0 0;
-  padding: 0;
-  list-style: none;
+#card[hidden] {
+  display: none;
+}
+
+/* Under the pause screen the card would show through its text. */
+#card.covered {
+  visibility: hidden;
+}
+
+#card-panel {
+  max-width: min(32em, 86vw);
+  padding: 1em 1.6em;
+  border-radius: 0.6em;
+  background: rgba(0, 0, 0, 0.5);
+}
+
+#card-panel p {
+  margin: 0.4em;
+}
+
+#card-title {
+  font-size: 1.6rem;
+}
+
+#card-lines {
   font-size: 1.1rem;
-  line-height: 1.6;
+  line-height: 1.5;
+}
+
+#card-hint {
+  font-size: 0.9rem;
+  opacity: 0.7;
 }
 
 /* The white that fills the screen as the player goes into the light (opacity set in code). */

@@ -89,12 +89,18 @@ export class HostPanel {
       const row = this.rows.get(id) ?? this.makeRow(view.players.get(id)!, id === view.you);
       this.list.append(row.item); // In order, moving it if needed.
       const awayUntil = view.away.get(id);
-      const out = view.round.escaped.has(id);
+      const out = view.round.isOut(id);
       const connection =
         awayUntil === undefined
           ? TEXT.connected
           : TEXT.away.replace('{time}', formatTime(Math.max(0, (awayUntil - Date.now()) / 1000)));
-      const inRound = out ? TEXT.out : view.round.holders.has(id) ? TEXT.withKey : TEXT.inside;
+      const inRound = view.round.caught.has(id)
+        ? TEXT.caught
+        : out
+          ? TEXT.out
+          : view.round.holders.has(id)
+            ? TEXT.withKey
+            : TEXT.inside;
       row.status.textContent = `${connection} · ${inRound}`;
       // Moving a guest only makes sense while they are connected and inside.
       const movable = awayUntil === undefined && !out && !view.round.over;

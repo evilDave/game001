@@ -65,9 +65,18 @@ export class History {
         escaped INTEGER,
         players INTEGER,
         abandoned TEXT,
+        caught TEXT,
         PRIMARY KEY (game_id, number)
       );
     `);
+    // Storage made before the creature was in multiplayer has no column for who it caught.
+    const roundColumns = sql
+      .exec<{ name: string }>('PRAGMA table_info(history_rounds)')
+      .toArray()
+      .map((column) => column.name);
+    if (!roundColumns.includes('caught')) {
+      sql.exec('ALTER TABLE history_rounds ADD COLUMN caught TEXT');
+    }
     // Storage made before events kept the browser's identifier has no column for it.
     const eventColumns = sql
       .exec<{ name: string }>('PRAGMA table_info(history_events)')
@@ -154,9 +163,11 @@ export class History {
     // Reported twice, or with no start heard: nothing open to close.
     if (!open) return;
     const abandoned = result.outcome === 'abandoned';
+    const caught = result.outcome === 'caught' ? null : JSON.stringify(result.caught);
     this.sql.exec(
       `UPDATE history_rounds
-       SET ended_at = ?, outcome = ?, seconds = ?, escaped = ?, players = ?, abandoned = ?
+       SET ended_at = ?, outcome = ?, seconds = ?, escaped = ?, players = ?, abandoned = ?,
+           caught = ?
        WHERE game_id = ? AND number = ?`,
       Date.now(),
       result.outcome,
@@ -164,6 +175,7 @@ export class History {
       abandoned ? result.escaped : null,
       abandoned ? result.of : null,
       abandoned ? JSON.stringify(result.abandoned) : null,
+      caught,
       id,
       open.number,
     );
@@ -214,6 +226,7 @@ export class History {
         escaped: number | null;
         players: number | null;
         abandoned: string | null;
+        caught: string | null;
       }>('SELECT * FROM history_rounds ORDER BY number')
       .toArray()) {
       listIn(rounds, row.game_id).push(roundFromRow(row));
@@ -332,19 +345,25 @@ function roundFromRow(row: {
   escaped: number | null;
   players: number | null;
   abandoned: string | null;
+  /** Missing in a row read before the column was added. */
+  caught?: string | null;
 }): AdminHistoryRound {
   const base = { number: row.number, startedAt: row.started_at };
   if (row.outcome === null || row.ended_at === null) return { ...base, outcome: 'playing' };
   const ended = { ...base, endedAt: row.ended_at };
+  const seconds = row.seconds ?? 0;
   if (row.outcome === 'not-finished') return { ...ended, outcome: 'not-finished' };
-  if (row.outcome === 'won') return { ...ended, outcome: 'won', seconds: row.seconds ?? 0 };
+  if (row.outcome === 'caught') return { ...ended, outcome: 'caught', seconds };
+  const caught = JSON.parse(row.caught ?? '[]') as string[];
+  if (row.outcome === 'won') return { ...ended, outcome: 'won', seconds, caught };
   return {
     ...ended,
     outcome: 'abandoned',
-    seconds: row.seconds ?? 0,
+    seconds,
     escaped: row.escaped ?? 0,
     players: row.players ?? 0,
     abandoned: JSON.parse(row.abandoned ?? '[]') as string[],
+    caught,
   };
 }
 
@@ -357,18 +376,28 @@ export function cleanRoundResult(value: unknown): RoundResult | undefined {
   const r = value as Record<string, unknown>;
   const seconds = r.seconds;
   if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < 0) return undefined;
-  if (r.outcome === 'won') return { outcome: 'won', seconds };
-  if (r.outcome !== 'abandoned') return undefined;
-  const { escaped, of, abandoned } = r;
+  if (r.outcome === 'caught') return { outcome: 'caught', seconds };
   const most = SERVER_CONFIG.maxPlayers;
+  // A page from before the creature was in multiplayer sends no caught players.
+  const caught = r.caught === undefined ? [] : cleanNames(r.caught, most);
+  if (!caught) return undefined;
+  if (r.outcome === 'won') return { outcome: 'won', seconds, caught };
+  if (r.outcome !== 'abandoned') return undefined;
+  const { escaped, of } = r;
   if (!isCount(escaped, most) || !isCount(of, most) || escaped > of) return undefined;
-  if (!Array.isArray(abandoned) || abandoned.length > most) return undefined;
-  const names = abandoned.filter(
+  const abandoned = cleanNames(r.abandoned, most);
+  if (!abandoned) return undefined;
+  return { outcome: 'abandoned', seconds, escaped, of, abandoned, caught };
+}
+
+/** A list of at most `most` player names, or undefined if it is anything else. */
+function cleanNames(value: unknown, most: number): string[] | undefined {
+  if (!Array.isArray(value) || value.length > most) return undefined;
+  const names = value.filter(
     (name): name is string =>
       typeof name === 'string' && [...name].length <= SHARED_RULES.nameMaxLength,
   );
-  if (names.length !== abandoned.length) return undefined;
-  return { outcome: 'abandoned', seconds, escaped, of, abandoned: names };
+  return names.length === value.length ? names : undefined;
 }
 
 function isCount(value: unknown, most: number): value is number {

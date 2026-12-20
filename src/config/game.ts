@@ -48,6 +48,16 @@ export const GAME_CONFIG = {
   },
   /** How close the player has to walk to the crack of light to escape, metres (to its centre). */
   exitReachMetres: 0.45,
+  /**
+   * The live cards over the game when a level ends (add-creature-to-multiplayer design.md decision
+   * 13): how long each shows before the game moves on, seconds.
+   */
+  cards: {
+    /** A won level that is not the last (multiplayer), before the next level's name. */
+    levelWonSeconds: 4,
+    /** A lost round, before the first level's name and the start again. */
+    lostSeconds: 4,
+  },
   text: {
     /** The start and pause screen's title: for mouse only, touch only, or devices with both. */
     enter: {
@@ -67,20 +77,28 @@ export const GAME_CONFIG = {
     /** The touch button for looking closer, shown while an object is in reach. */
     interactButton: 'Look closer',
     pauseButton: '❚❚',
-    /** The escape screen; {time} becomes the time taken, as minutes:seconds. */
-    escaped: 'Well done, you escaped in {time}.',
+    /** Under won, alone; {time} becomes the time taken, as minutes:seconds. */
+    escaped: 'You escaped in {time}.',
     /**
      * Under it, each level's time: {level} becomes the level's name and {time} its time, as
      * minutes:seconds; the levels are joined by levelTimesSeparator.
      */
     levelTime: '{level}: {time}',
     levelTimesSeparator: ' · ',
-    /** The end screen when the creature catches the player. */
+    /** The headings of the cards when a round or level is won, and when it is lost. */
+    won: 'You won.',
+    lost: 'You lost.',
+    /** Under lost, when the creature catches the player. */
     caught: 'It caught you.',
     /** The start screen's buttons: play the normal game, or without the creature. */
     play: 'Play',
     playWithout: 'Play without the creature',
-    /** The end screen's buttons, the same choice for the next round. */
+    /** On the won card, how to get to the pause screen's Play again, by mouse or by touch. */
+    playAgainHint: {
+      mouse: 'Press Esc to play again.',
+      touch: 'Tap ❚❚ to play again.',
+    },
+    /** The pause screen's buttons once a round is won, the same choice for the next round. */
     playAgain: 'Play again',
     playAgainWithout: 'Play again without the creature',
   },

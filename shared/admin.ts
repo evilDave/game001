@@ -149,7 +149,13 @@ export interface AdminHistoryEvent {
 export type AdminHistoryRound = { number: number; startedAt: number } & (
   | { outcome: 'playing' }
   | { outcome: 'not-finished'; endedAt: number }
-  | { outcome: 'won'; endedAt: number; seconds: number }
+  | {
+      outcome: 'won';
+      endedAt: number;
+      seconds: number;
+      /** The names of those the creature caught on the last level. */
+      caught: string[];
+    }
   | {
       outcome: 'abandoned';
       endedAt: number;
@@ -159,7 +165,11 @@ export type AdminHistoryRound = { number: number; startedAt: number } & (
       players: number;
       /** The names of those left behind. */
       abandoned: string[];
+      /** The names of those the creature caught on that level. */
+      caught: string[];
     }
+  /** The creature caught everyone still inside a level, and nobody got out of it. */
+  | { outcome: 'caught'; endedAt: number; seconds: number }
 );
 
 /** A game in the history. */
