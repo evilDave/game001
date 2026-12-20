@@ -13,12 +13,14 @@ import {
 } from '../../shared/admin';
 import { ADMIN_CONFIG } from '../config/admin';
 import { adminRequest, type AdminAnswer } from './api';
+import { adminSession, SIGNS_IN_IN_BROWSER, type SignInRefusal } from './session';
 import { address, paragraph, table, when } from './dom';
 import { HistoryView } from './history';
 
 /**
  * The admin page: asks for the password, then shows the running games, fetched again every few
- * seconds. Everything shown comes from players (names) or the network (addresses), so it is only
+ * seconds. Signing in makes a session that lasts until Sign out (src/admin/session.ts); on the
+ * GitHub Pages copy, which has no game server, the page only signs in and out. Everything shown comes from players (names) or the network (addresses), so it is only
  * ever written as text, never as HTML.
  */
 
@@ -54,7 +56,9 @@ element('blocked-heading').textContent = texts.blockedAddresses;
 element('history-heading').textContent = texts.history.heading;
 element('days-heading').textContent = texts.days.heading;
 
-let password = localStorage.getItem(ADMIN_CONFIG.passwordStorageKey) ?? '';
+const session = adminSession();
+/** Whether this page is signed in, as far as it knows. */
+let signedIn = false;
 let refreshTimer: number | undefined;
 /** The games last fetched, to draw again when a button changes. */
 let shownGames: AdminGame[] = [];
@@ -68,45 +72,78 @@ let disarmTimer: number | undefined;
 /** What the last action did, shown before the time of the last refresh until the next action. */
 let notice = '';
 
+/** What to say when a sign-in is refused. */
+const REFUSAL_TEXTS: Record<SignInRefusal, string> = {
+  'wrong-password': texts.wrongPassword,
+  'too-many-tries': texts.tooManyTries,
+  'not-set-up': texts.notSetUp,
+  unreachable: texts.unreachable,
+};
+
 signInForm.addEventListener('submit', (event) => {
   event.preventDefault();
-  password = passwordInput.value;
+  const password = passwordInput.value;
   passwordInput.value = '';
   status.textContent = texts.checking;
-  void refresh(true);
+  void session.signIn(password).then((refused) => {
+    if (refused) showSignIn(REFUSAL_TEXTS[refused]);
+    else showSignedIn();
+  });
 });
 
-signOutButton.addEventListener('click', () => signOut(''));
+signOutButton.addEventListener('click', () => {
+  // Shown signed out at once; the server ends the session meanwhile.
+  void session.signOut().catch(() => undefined);
+  showSignIn('');
+});
 
 // Nothing to see in a hidden tab: fetch again on coming back, not in the meantime.
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && password) void refresh(false, true);
+  if (!document.hidden && signedIn && !SIGNS_IN_IN_BROWSER) void refresh(true);
 });
 
-if (password) void refresh(false);
-else signOut('');
+void start();
+
+/** Ask whether this browser is signed in, trying again while the server cannot be reached. */
+async function start(): Promise<void> {
+  status.textContent = texts.checking;
+  try {
+    if (await session.signedIn()) showSignedIn();
+    else showSignIn('');
+  } catch {
+    status.textContent = texts.unreachable;
+    window.setTimeout(() => void start(), ADMIN_CONFIG.refreshSeconds * 1000);
+  }
+}
+
+/** Signed in: show the games, or on the Pages copy just say so. */
+function showSignedIn(): void {
+  signedIn = true;
+  signInForm.hidden = true;
+  signOutButton.hidden = false;
+  if (SIGNS_IN_IN_BROWSER) {
+    status.textContent = texts.signedInOnPages;
+    return;
+  }
+  status.textContent = texts.checking;
+  void refresh(true);
+}
 
 /**
  * Fetch the running games and show them, and the history too if it is due or `historyNow`.
- * `signingIn` if the password has just been typed.
  */
-async function refresh(signingIn: boolean, historyNow = false): Promise<void> {
+async function refresh(historyNow = false): Promise<void> {
   clearTimeout(refreshTimer);
-  const answer: AdminAnswer<AdminGames> = await adminRequest(ADMIN_ROUTES.games, password);
+  const answer: AdminAnswer<AdminGames> = await adminRequest(ADMIN_ROUTES.games);
+  if (!signedIn) return;
   if (!answer.ok) {
-    if (answer.why === 'unreachable') {
+    if (answer.why === 'signed-out') showSignIn(texts.signedOutElsewhere);
+    else {
       status.textContent = texts.unreachable;
       scheduleRefresh();
-    } else if (answer.why === 'too-many-tries') {
-      signOut(texts.tooManyTries);
-    } else {
-      signOut(signingIn ? texts.wrongPassword : texts.passwordRejected);
     }
     return;
   }
-  localStorage.setItem(ADMIN_CONFIG.passwordStorageKey, password);
-  signInForm.hidden = true;
-  signOutButton.hidden = false;
   dashboard.hidden = false;
   shownGames = answer.value.games;
   shownBlocked = answer.value.blocked;
@@ -120,9 +157,9 @@ async function refresh(signingIn: boolean, historyNow = false): Promise<void> {
 }
 
 async function refreshHistory(): Promise<void> {
-  const answer = await adminRequest<AdminHistory>(ADMIN_ROUTES.history, password);
-  // A refused password or an unreachable server is dealt with by the next refresh.
-  if (!answer.ok || !password) return;
+  const answer = await adminRequest<AdminHistory>(ADMIN_ROUTES.history);
+  // An ended session or an unreachable server is dealt with by the next refresh.
+  if (!answer.ok || !signedIn) return;
   historyFetchedAt = Date.now();
   historyView.show(answer.value.games);
   showDays(answer.value.days);
@@ -146,15 +183,14 @@ function showDays(days: AdminDayCounts[]): void {
 function scheduleRefresh(): void {
   clearTimeout(refreshTimer);
   refreshTimer = window.setTimeout(() => {
-    if (!document.hidden) void refresh(false);
+    if (!document.hidden) void refresh();
   }, ADMIN_CONFIG.refreshSeconds * 1000);
 }
 
-/** Forget the password and show the sign-in form, with `message` (if any) beneath it. */
-function signOut(message: string): void {
+/** Show the sign-in form, with `message` (if any) beneath it, and forget what was shown. */
+function showSignIn(message: string): void {
   clearTimeout(refreshTimer);
-  password = '';
-  localStorage.removeItem(ADMIN_CONFIG.passwordStorageKey);
+  signedIn = false;
   shownGames = [];
   shownBlocked = [];
   historyFetchedAt = 0;
@@ -326,7 +362,7 @@ async function act(
   body: AdminStop | AdminRemove | AdminAddress | AdminNewGames,
   done: string,
 ): Promise<void> {
-  const answer = await adminRequest<void>(route, password, {
+  const answer = await adminRequest<void>(route, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -334,6 +370,6 @@ async function act(
   if (answer.ok) notice = done;
   else if (answer.why === 'not-found') notice = texts.alreadyGone;
   else if (answer.why === 'unreachable') notice = texts.unreachable;
-  // A refused password is dealt with by the refresh.
-  await refresh(false, true);
+  // An ended session is dealt with by the refresh.
+  await refresh(true);
 }

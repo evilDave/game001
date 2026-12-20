@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
+import { hashPagesPassword, type PagesPasswordHash } from './src/admin/pagesPassword.ts';
 import { pickDevPorts, type DevPorts } from './tools/devPorts.ts';
 
 /** Requests under this path go to the game server; everything else is the game's own files. */
@@ -9,6 +10,22 @@ const SERVER_PATH = '/api';
 const ADMIN_PATH = '/admin';
 /** The game server's health check, under SERVER_PATH, for the same line. */
 const HEALTH_PATH = `${SERVER_PATH}/health`;
+/**
+ * The admin password on localhost (design decision 35). `npm start` hands it to the local game
+ * server, overriding any `.dev.vars`. The server code itself has no default, so a deploy without its
+ * `ADMIN_PASSWORD` secret lets no one in; this file's dev-server plugin never runs in a deploy.
+ */
+const LOCAL_ADMIN_PASSWORD = 'admin';
+/**
+ * The local admin session cookie's name, before the game server's port. Cookies ignore ports, so
+ * each checkout's server names its own, and signing in to one does not sign out of another. The
+ * server then sends it without `Secure`, for plain `http` (LOCAL_ADMIN_COOKIE in server/env.ts).
+ */
+const LOCAL_COOKIE_PREFIX = 'game001_admin_';
+/** The GitHub Pages build, which has no game server and checks its admin password in the browser. */
+const PAGES_TARGET = 'pages';
+/** The Pages build's admin password, from the GitHub secret of the same name (deploy.yml). */
+const PAGES_PASSWORD_VARIABLE = 'PAGES_ADMIN_PASSWORD';
 
 /**
  * Runs the game server locally (Cloudflare's `wrangler dev`) alongside the Vite dev server, so
@@ -29,7 +46,16 @@ function localGameServer(ports: DevPorts): Plugin {
       mkdirSync('dist', { recursive: true });
       server = spawn(
         'wrangler',
-        ['dev', '--port', String(ports.server), '--show-interactive-dev-session=false'],
+        [
+          'dev',
+          '--port',
+          String(ports.server),
+          '--show-interactive-dev-session=false',
+          '--var',
+          `ADMIN_PASSWORD:${LOCAL_ADMIN_PASSWORD}`,
+          '--var',
+          `LOCAL_ADMIN_COOKIE:${LOCAL_COOKIE_PREFIX}${ports.server}`,
+        ],
         {
           // node_modules/.bin is on the PATH under npm scripts.
           stdio: ['ignore', 'inherit', 'inherit'],
@@ -40,7 +66,7 @@ function localGameServer(ports: DevPorts): Plugin {
       vite.httpServer?.once('listening', () => {
         const game = `http://localhost:${ports.game}`;
         vite.config.logger.info(
-          `\n  This checkout's ports (block ${ports.block}): game ${game}/ · admin ${game}${ADMIN_PATH}` +
+          `\n  This checkout's ports (block ${ports.block}): game ${game}/ · admin ${game}${ADMIN_PATH} (password "${LOCAL_ADMIN_PASSWORD}")` +
             ` · game server ${game}${HEALTH_PATH} (wrangler dev on ${ports.server})\n`,
         );
       });
@@ -58,6 +84,20 @@ function localGameServer(ports: DevPorts): Plugin {
   };
 }
 
+/**
+ * The Pages build's admin password as a salted hash, for the browser to check (design decision 35):
+ * null in every other build. A Pages build without the password has no sign-in, and so no dev menu.
+ */
+async function pagesPassword(): Promise<PagesPasswordHash | null> {
+  if (process.env.VITE_DEPLOY_TARGET !== PAGES_TARGET) return null;
+  const password = process.env[PAGES_PASSWORD_VARIABLE];
+  if (password) return hashPagesPassword(password);
+  console.warn(
+    `No ${PAGES_PASSWORD_VARIABLE}: this Pages build has no admin sign-in, and no dev menu.`,
+  );
+  return null;
+}
+
 export default defineConfig(async ({ command, isPreview }) => {
   // Only the dev server (`npm start`) runs the game server, so only it needs this checkout's ports.
   const ports =
@@ -66,6 +106,7 @@ export default defineConfig(async ({ command, isPreview }) => {
     // Relative asset paths, so the build works at any URL path (GitHub Pages serves it at /game001/).
     base: './',
     plugins: ports ? [localGameServer(ports)] : [],
+    define: { __PAGES_PASSWORD__: JSON.stringify(await pagesPassword()) },
     server: ports && {
       open: true,
       port: ports.game,

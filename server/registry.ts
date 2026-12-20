@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { AdminBlocked, AdminDayCounts, AdminGame, AdminHistoryGame } from '../shared/admin';
 import type { PlayerId, Refusal, RoundResult } from '../shared/protocol';
+import { AdminLockout, hashToken, newToken, samePassword } from './adminSessions';
 import { newCode } from './codes';
 import { SERVER_CONFIG } from './config';
 import type { Env } from './env';
@@ -24,17 +25,26 @@ const NEW_GAMES_KEY = 'newGames';
 const SWITCH_ON = 'on';
 const SWITCH_OFF = 'off';
 
-/** The answer to an admin password: right, wrong, or not checked because of too many wrong tries. */
-export type AdminAccess = 'allowed' | 'wrong' | 'locked-out';
+/**
+ * The answer to signing in to the admin page: a new session's token, a wrong password, not checked
+ * because of too many wrong tries, or no admin password on this server at all.
+ */
+export type AdminSignIn =
+  | { kind: 'signed-in'; token: string }
+  | { kind: 'wrong' }
+  | { kind: 'locked-out' }
+  | { kind: 'not-set-up' };
 
 /**
- * The one object for the whole server. It holds the list of running games and the limits per
- * address (admin password tries among them), the block list, the "new games" switch and the
- * history (server/history.ts), in its own SQLite storage.
+ * The one object for the whole server. It holds the list of running games, the limits per
+ * address, the admin's sessions, the block list, the "new games" switch and the history
+ * (server/history.ts), in its own SQLite storage. Wrong admin passwords are counted in memory
+ * (server/adminSessions.ts), so a restart forgets them.
  */
 export class Registry extends DurableObject<Env> {
   private readonly sql: SqlStorage;
   private readonly history: History;
+  private readonly adminLockout = new AdminLockout(() => Date.now());
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -64,6 +74,10 @@ export class Registry extends DurableObject<Env> {
         until INTEGER NOT NULL,
         PRIMARY KEY (address, kind)
       );
+      CREATE TABLE IF NOT EXISTS admin_sessions (
+        token_hash TEXT PRIMARY KEY,
+        expires_at INTEGER NOT NULL
+      );
     `);
     this.history = new History(this.sql);
     // The first time, set off the daily clean-up; after that, each run sets the next. One set
@@ -76,8 +90,9 @@ export class Registry extends DurableObject<Env> {
 
   /**
    * The daily clean-up: close off games that ended without saying so, erase games that ended
-   * longer ago than the history is kept, and forget wrong tries and lockouts that have run out
-   * (they hold addresses). The block list and the long-term counts are kept.
+   * longer ago than the history is kept, forget wrong tries and lockouts that have run out (they
+   * hold addresses), and admin sessions that have ended. The block list and the long-term counts
+   * are kept.
    */
   async alarm(): Promise<void> {
     await this.forgetDeadGames();
@@ -88,6 +103,7 @@ export class Registry extends DurableObject<Env> {
     );
     this.sql.exec('DELETE FROM attempts WHERE at < ?', now - longestWindow * 1000);
     this.sql.exec('DELETE FROM lockouts WHERE until < ?', now);
+    this.sql.exec('DELETE FROM admin_sessions WHERE expires_at <= ?', now);
     await this.scheduleCleanup();
   }
 
@@ -172,19 +188,55 @@ export class Registry extends DurableObject<Env> {
   }
 
   /**
-   * Check an admin password sent from `address`. Wrong ones count towards the address's limit,
-   * and the right one clears the count; once the address is locked out, no password is checked
-   * until the lockout ends.
+   * Sign in to the admin page from `address`: a new session, kept by its token's hash, if the
+   * password is right. Wrong ones count towards the address's lockout; once it is locked out, no
+   * password is checked until the lockout ends. With no admin password on the server, nobody can
+   * sign in, and the try does not count.
    */
-  async checkAdminPassword(address: string, password: string | undefined): Promise<AdminAccess> {
-    if (this.lockedOut(address, 'adminPasswords')) return 'locked-out';
-    const secret = this.env.ADMIN_PASSWORD;
-    if (secret && password !== undefined && (await sameSecret(password, secret))) {
-      this.forgetAttempts(address, 'adminPasswords');
-      return 'allowed';
+  async adminSignIn(address: string, password: string | undefined): Promise<AdminSignIn> {
+    const right = this.env.ADMIN_PASSWORD;
+    if (!right) return { kind: 'not-set-up' };
+    if (this.adminLockout.locked(address)) return { kind: 'locked-out' };
+    if (password === undefined || !(await samePassword(password, right))) {
+      this.adminLockout.wrong(address);
+      return { kind: 'wrong' };
     }
-    this.recordAttempt(address, 'adminPasswords');
-    return 'wrong';
+    const token = newToken();
+    this.keepSession(await hashToken(token));
+    return { kind: 'signed-in', token };
+  }
+
+  /** Whether `token` is a live admin session. Using it keeps it for another session's time. */
+  async adminSession(token: string | undefined): Promise<boolean> {
+    if (!token) return false;
+    const hash = await hashToken(token);
+    const row = this.sql
+      .exec<{
+        expires_at: number;
+      }>('SELECT expires_at FROM admin_sessions WHERE token_hash = ?', hash)
+      .toArray()[0];
+    if (!row) return false;
+    if (row.expires_at <= Date.now()) {
+      this.sql.exec('DELETE FROM admin_sessions WHERE token_hash = ?', hash);
+      return false;
+    }
+    this.keepSession(hash);
+    return true;
+  }
+
+  /** End an admin session, so its token no longer works anywhere. */
+  async adminSignOut(token: string | undefined): Promise<void> {
+    if (token)
+      this.sql.exec('DELETE FROM admin_sessions WHERE token_hash = ?', await hashToken(token));
+  }
+
+  private keepSession(hash: string): void {
+    const expires = Date.now() + SERVER_CONFIG.admin.sessionDays * MS_PER_DAY;
+    this.sql.exec(
+      'INSERT OR REPLACE INTO admin_sessions (token_hash, expires_at) VALUES (?, ?)',
+      hash,
+      expires,
+    );
   }
 
   /** The running games, with who is in each, for the admin page. */
@@ -342,14 +394,4 @@ export class Registry extends DurableObject<Env> {
   private forgetAttempts(address: string, kind: LimitKind): void {
     this.sql.exec('DELETE FROM attempts WHERE address = ? AND kind = ?', address, kind);
   }
-}
-
-/**
- * Whether two secrets are the same, taking as long whatever they hold, so the time an answer
- * takes gives nothing away. Both are hashed first, as the comparison needs equal lengths.
- */
-async function sameSecret(given: string, secret: string): Promise<boolean> {
-  const hash = (text: string) => crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-  const [a, b] = await Promise.all([hash(given), hash(secret)]);
-  return crypto.subtle.timingSafeEqual(a, b);
 }

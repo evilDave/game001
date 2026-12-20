@@ -1,15 +1,26 @@
 /**
  * The admin page (admin.html, src/admin/): the owner's view of the game server. Its requests and
- * answers are in shared/admin.ts; the limit on wrong passwords is in server/config.ts.
+ * answers are in shared/admin.ts; the limit on wrong passwords and the sessions' length are in
+ * server/config.ts.
  */
 export const ADMIN_CONFIG = {
   /** How often the list of running games is fetched again while the page is open, seconds. */
   refreshSeconds: 3,
   /**
-   * Key in the browser's local storage (localStorage) for the password: kept by the browser, in
-   * every tab and on later visits, until Sign out (design decision 35).
+   * Key in the browser's local storage where the admin page kept the password itself, before
+   * sign-in made a session (issue #19). Anything still there is removed when the game or the admin
+   * page loads.
    */
-  passwordStorageKey: 'game001.admin.password',
+  oldPasswordStorageKey: 'game001.admin.password',
+  /**
+   * Key in the browser's local storage for the GitHub Pages copy's sign-in: the hash of the Pages
+   * password it signed in with (src/admin/session.ts), kept until Sign out.
+   */
+  pagesStorageKey: 'game001.admin.pages',
+  /** PBKDF2 rounds for the Pages copy's password hash (src/admin/pagesPassword.ts). */
+  pagesHashIterations: 600_000,
+  /** Random bytes in the Pages copy's password salt. */
+  pagesSaltBytes: 16,
   /** The game's address from the admin page, relative to it (the site is served from a base of ./). */
   gameAddress: './',
   /** The admin page's address from the game, relative to it. */
@@ -34,8 +45,14 @@ export const ADMIN_CONFIG = {
     backToGame: 'Back to the game',
     checking: 'Checking…',
     wrongPassword: 'That password is not right.',
-    passwordRejected: 'The password is no longer accepted. Sign in again.',
+    /** When a session ends while the page is open (signed out elsewhere, or 30 days unused). */
+    signedOutElsewhere: 'You are no longer signed in. Sign in again.',
     tooManyTries: 'Too many wrong passwords from this connection. Try again later.',
+    /** The server has no admin password, so nobody can sign in. */
+    notSetUp: 'The admin page is not set up on this server.',
+    /** Signed in on the GitHub Pages copy, which has no game server to show. */
+    signedInOnPages:
+      'Signed in. This copy of the game has no game server, so there is nothing to show here; the game now has the Dev and Admin buttons.',
     unreachable: 'The game server cannot be reached. Trying again…',
     /** Shown before the time of the last successful refresh. */
     updatedAt: 'Updated',

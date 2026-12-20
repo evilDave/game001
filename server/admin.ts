@@ -1,31 +1,19 @@
 import {
   ADMIN_API_PATH,
   ADMIN_ROUTES,
-  passwordFrom,
+  ADMIN_STATUS,
   type AdminAddress,
   type AdminGames,
   type AdminHistory,
   type AdminNewGames,
   type AdminRemove,
+  type AdminSessionAnswer,
   type AdminStop,
 } from '../shared/admin';
+import { adminCookie, readCookie, sessionCookieHeader, type AdminCookie } from './adminSessions';
 import { SERVER_CONFIG } from './config';
 import { REGISTRY_NAME, type Env } from './env';
-
-/** HTTP statuses of the admin requests. */
-const STATUS = {
-  /** No password, or a wrong one. */
-  unauthorised: 401,
-  /** Too many wrong passwords from this address: refused without checking. */
-  tooManyTries: 429,
-  /** Done; nothing more to say. */
-  done: 204,
-  /** The request's body is not what the action needs. */
-  badRequest: 400,
-  /** No such action, or the game or player is no longer there. */
-  notFound: 404,
-  methodNotAllowed: 405,
-} as const;
+import type { Registry } from './registry';
 
 /** Admin answers hold names and addresses: never keep a copy anywhere along the way. */
 const NO_STORE = { 'Cache-Control': 'no-store' };
@@ -36,23 +24,79 @@ export function isAdminRequest(url: URL): boolean {
 }
 
 /**
- * Answer an admin request. Every one needs the admin password; without it, the answer is an empty
- * refusal that says nothing about games, players or the server.
+ * Answer an admin request (design decision 35). Signing in, out, and asking whether signed in are
+ * at ADMIN_ROUTES.session; every other request needs a live session, and without one the answer is
+ * an empty refusal that says nothing about games, players or the server. Each answer to a live
+ * session sets its cookie again, so the sign-in lasts while it is used.
  */
 export async function handleAdmin(request: Request, url: URL, env: Env): Promise<Response> {
-  const address = request.headers.get('CF-Connecting-IP') ?? 'unknown';
   const registry = env.REGISTRY.getByName(REGISTRY_NAME);
-  const access = await registry.checkAdminPassword(
-    address,
-    passwordFrom(request.headers.get('Authorization')),
-  );
-  if (access === 'locked-out') return empty(STATUS.tooManyTries);
-  if (access === 'wrong') return empty(STATUS.unauthorised);
-
+  const cookie = adminCookie(env.LOCAL_ADMIN_COOKIE);
+  const token = readCookie(request.headers.get('Cookie'), cookie.name);
   const route = url.pathname.slice(ADMIN_API_PATH.length + 1);
+  if (route === ADMIN_ROUTES.session) return session(request, registry, cookie, token);
+  if (!(await registry.adminSession(token))) return empty(ADMIN_STATUS.signInFirst);
+  const answer = await adminAction(request, route, registry);
+  answer.headers.set('Set-Cookie', sessionCookieHeader(cookie, token ?? ''));
+  return answer;
+}
+
+/** Sign in (POST), sign out (DELETE), or ask whether signed in (GET). */
+async function session(
+  request: Request,
+  registry: DurableObjectStub<Registry>,
+  cookie: AdminCookie,
+  token: string | undefined,
+): Promise<Response> {
+  switch (request.method) {
+    case 'GET': {
+      const live = await registry.adminSession(token);
+      return sessionAnswer(live, live && token ? sessionCookieHeader(cookie, token) : undefined);
+    }
+    case 'DELETE':
+      await registry.adminSignOut(token);
+      return sessionAnswer(false, sessionCookieHeader(cookie, ''));
+    case 'POST': {
+      const body = await readBody(request);
+      const password = typeof body?.password === 'string' ? body.password : undefined;
+      const address = request.headers.get('CF-Connecting-IP') ?? 'unknown';
+      const result = await registry.adminSignIn(address, password);
+      switch (result.kind) {
+        case 'signed-in':
+          return sessionAnswer(true, sessionCookieHeader(cookie, result.token));
+        case 'wrong':
+          // Waited out here, not in the Registry, so a guesser never holds up the one object.
+          await new Promise((resolve) =>
+            setTimeout(resolve, SERVER_CONFIG.admin.wrongPasswordDelayMs),
+          );
+          return empty(ADMIN_STATUS.wrongPassword);
+        case 'locked-out':
+          return empty(ADMIN_STATUS.tooManyTries);
+        case 'not-set-up':
+          return empty(ADMIN_STATUS.notSetUp);
+      }
+      break;
+    }
+  }
+  return empty(ADMIN_STATUS.methodNotAllowed);
+}
+
+function sessionAnswer(signedIn: boolean, setCookie: string | undefined): Response {
+  const body: AdminSessionAnswer = { signedIn };
+  const response = Response.json(body, { headers: NO_STORE });
+  if (setCookie) response.headers.set('Set-Cookie', setCookie);
+  return response;
+}
+
+/** One of the admin page's requests, from a signed-in admin. */
+async function adminAction(
+  request: Request,
+  route: string,
+  registry: DurableObjectStub<Registry>,
+): Promise<Response> {
   switch (route) {
     case ADMIN_ROUTES.games: {
-      if (request.method !== 'GET') return empty(STATUS.methodNotAllowed);
+      if (request.method !== 'GET') return empty(ADMIN_STATUS.methodNotAllowed);
       const answer: AdminGames = {
         games: await registry.runningGames(),
         blocked: await registry.blockedAddresses(),
@@ -61,40 +105,44 @@ export async function handleAdmin(request: Request, url: URL, env: Env): Promise
       return Response.json(answer, { headers: NO_STORE });
     }
     case ADMIN_ROUTES.stop: {
-      if (request.method !== 'POST') return empty(STATUS.methodNotAllowed);
+      if (request.method !== 'POST') return empty(ADMIN_STATUS.methodNotAllowed);
       const body = await readBody(request);
-      if (!isStop(body)) return empty(STATUS.badRequest);
-      return empty((await registry.stopGame(body.code)) ? STATUS.done : STATUS.notFound);
+      if (!isStop(body)) return empty(ADMIN_STATUS.badRequest);
+      return empty(
+        (await registry.stopGame(body.code)) ? ADMIN_STATUS.done : ADMIN_STATUS.notFound,
+      );
     }
     case ADMIN_ROUTES.remove: {
-      if (request.method !== 'POST') return empty(STATUS.methodNotAllowed);
+      if (request.method !== 'POST') return empty(ADMIN_STATUS.methodNotAllowed);
       const body = await readBody(request);
-      if (!isRemove(body)) return empty(STATUS.badRequest);
+      if (!isRemove(body)) return empty(ADMIN_STATUS.badRequest);
       const removed = await registry.removePlayer(body.code, body.id);
-      return empty(removed ? STATUS.done : STATUS.notFound);
+      return empty(removed ? ADMIN_STATUS.done : ADMIN_STATUS.notFound);
     }
     case ADMIN_ROUTES.block: {
-      if (request.method !== 'POST') return empty(STATUS.methodNotAllowed);
+      if (request.method !== 'POST') return empty(ADMIN_STATUS.methodNotAllowed);
       const body = await readBody(request);
-      if (!isAddress(body)) return empty(STATUS.badRequest);
+      if (!isAddress(body)) return empty(ADMIN_STATUS.badRequest);
       await registry.block(body.address);
-      return empty(STATUS.done);
+      return empty(ADMIN_STATUS.done);
     }
     case ADMIN_ROUTES.unblock: {
-      if (request.method !== 'POST') return empty(STATUS.methodNotAllowed);
+      if (request.method !== 'POST') return empty(ADMIN_STATUS.methodNotAllowed);
       const body = await readBody(request);
-      if (!isAddress(body)) return empty(STATUS.badRequest);
-      return empty((await registry.unblock(body.address)) ? STATUS.done : STATUS.notFound);
+      if (!isAddress(body)) return empty(ADMIN_STATUS.badRequest);
+      return empty(
+        (await registry.unblock(body.address)) ? ADMIN_STATUS.done : ADMIN_STATUS.notFound,
+      );
     }
     case ADMIN_ROUTES.newGames: {
-      if (request.method !== 'POST') return empty(STATUS.methodNotAllowed);
+      if (request.method !== 'POST') return empty(ADMIN_STATUS.methodNotAllowed);
       const body = await readBody(request);
-      if (!isNewGames(body)) return empty(STATUS.badRequest);
+      if (!isNewGames(body)) return empty(ADMIN_STATUS.badRequest);
       await registry.setNewGames(body.on);
-      return empty(STATUS.done);
+      return empty(ADMIN_STATUS.done);
     }
     case ADMIN_ROUTES.history: {
-      if (request.method !== 'GET') return empty(STATUS.methodNotAllowed);
+      if (request.method !== 'GET') return empty(ADMIN_STATUS.methodNotAllowed);
       const answer: AdminHistory = {
         games: await registry.historyGames(),
         days: await registry.historyDays(),
@@ -102,7 +150,7 @@ export async function handleAdmin(request: Request, url: URL, env: Env): Promise
       return Response.json(answer, { headers: NO_STORE });
     }
     default:
-      return empty(STATUS.notFound);
+      return empty(ADMIN_STATUS.notFound);
   }
 }
 

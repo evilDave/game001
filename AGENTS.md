@@ -3,7 +3,9 @@
 A browser game built with Vite, TypeScript and Babylon.js (`@babylonjs/core`).
 
 Scripts: `npm start` / `npm run dev`, `npm run build`, `npm run typecheck`, `npm run lint`,
-`npm run format`, `npm test` (Vitest; `npm run test:watch` to rerun on save).
+`npm run format`, `npm test` (Vitest; `npm run test:watch` to rerun on save), and
+`npm run secrets:push` (loads the deployed copies' admin passwords from `secrets/` into GitHub; see
+the README).
 
 Before every commit, and again before every push, run `npm run lint`, `npm run typecheck`,
 `npm run format:check` and `npm test` over the whole repo, even for docs-only changes. If the
@@ -25,18 +27,18 @@ procedure.
 
 ### Way of working settings
 
-| Setting         | This repo                                                                                                                                                                                                                |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Base branch     | `main`                                                                                                                                                                                                                   |
-| Order file      | `WORK-ORDER.md`                                                                                                                                                                                                          |
-| Checks          | `npm run lint && npm run typecheck && npm run format:check && npm test` (the same as the git hooks and the deploy). If the format check fails, run `npm run format`.                                                     |
-| Worktree setup  | Automatic: `npm ci` on the Node version in `.nvmrc`. `.worktreeinclude` copies `.dev.vars` (the local admin password).                                                                                                   |
-| Run             | `npm start`. It picks this checkout's own block of ports (`tools/devPorts.ts`), so other checkouts can run theirs at once, and prints one line with this checkout's game, admin and game server addresses.               |
-| Hand-over setup | Nothing to load: each worktree's local game server starts empty. Say which address to open, in two or more browser windows for multiplayer, and `<address>/admin` with the password from `.dev.vars` for the admin page. |
-| Status board    | GitHub only                                                                                                                                                                                                              |
-| Specs           | OpenSpec, in `openspec/changes/`, for work that needs design first (run it as `npx openspec`)                                                                                                                            |
-| Domain docs     | `GLOSSARY.md`, `docs/design.md` and `openspec/specs/` (see `docs/agents/domain.md`)                                                                                                                                      |
-| Merge           | Rebase and merge                                                                                                                                                                                                         |
+| Setting         | This repo                                                                                                                                                                                                                            |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Base branch     | `main`                                                                                                                                                                                                                               |
+| Order file      | `WORK-ORDER.md`                                                                                                                                                                                                                      |
+| Checks          | `npm run lint && npm run typecheck && npm run format:check && npm test` (the same as the git hooks and the deploy). If the format check fails, run `npm run format`.                                                                 |
+| Worktree setup  | Automatic: `npm ci` on the Node version in `.nvmrc`.                                                                                                                                                                                 |
+| Run             | `npm start`. It picks this checkout's own block of ports (`tools/devPorts.ts`), so other checkouts can run theirs at once, and prints one line with this checkout's game, admin and game server addresses.                           |
+| Hand-over setup | Nothing to load: each worktree's local game server starts empty. Say which address to open, in two or more browser windows for multiplayer, and `<address>/admin` with the password `admin` (set by `npm start`) for the admin page. |
+| Status board    | GitHub only                                                                                                                                                                                                                          |
+| Specs           | OpenSpec, in `openspec/changes/`, for work that needs design first (run it as `npx openspec`)                                                                                                                                        |
+| Domain docs     | `GLOSSARY.md`, `docs/design.md` and `openspec/specs/` (see `docs/agents/domain.md`)                                                                                                                                                  |
+| Merge           | Rebase and merge                                                                                                                                                                                                                     |
 
 ### Reach a shared understanding before building
 

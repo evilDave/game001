@@ -5,11 +5,19 @@ import type { PlayerId } from './protocol';
  * the admin page (admin.html, src/admin/). No browser or Cloudflare APIs.
  */
 
-/** Every admin request is under this path, and carries the password (see adminAuthorization). */
+/**
+ * Every admin request is under this path. Each needs a session (the cookie set by signing in at
+ * ADMIN_ROUTES.session), except that route itself.
+ */
 export const ADMIN_API_PATH = '/api/admin';
 
 /** The admin requests, each at ADMIN_API_PATH followed by a slash and its name. */
 export const ADMIN_ROUTES = {
+  /**
+   * GET: whether this browser is signed in (AdminSessionAnswer). POST an AdminSignInRequest: sign
+   * in, which sets the session cookie. DELETE: sign out.
+   */
+  session: 'session',
   /** GET: the running games, the block list and the "new games" switch (AdminGames). */
   games: 'games',
   /** POST an AdminStop: stop a running game. */
@@ -26,16 +34,34 @@ export const ADMIN_ROUTES = {
   history: 'history',
 } as const;
 
-/** The value of the Authorization header that carries the admin password. */
-export function adminAuthorization(password: string): string {
-  return `Bearer ${password}`;
+/** What signing in sends. */
+export interface AdminSignInRequest {
+  password: string;
 }
 
-/** The password in an Authorization header, if it holds one. */
-export function passwordFrom(authorization: string | null): string | undefined {
-  const match = /^Bearer (.+)$/.exec(authorization ?? '');
-  return match?.[1];
+/** The answer to asking whether signed in, to signing in and to signing out. */
+export interface AdminSessionAnswer {
+  signedIn: boolean;
 }
+
+/** HTTP statuses of the admin answers, for the server and the admin page alike. */
+export const ADMIN_STATUS = {
+  /** Done; nothing more to say. */
+  done: 204,
+  /** The request's body is not what the action needs. */
+  badRequest: 400,
+  /** No session, or one that has ended: sign in first. */
+  signInFirst: 401,
+  /** Signing in with a wrong password. */
+  wrongPassword: 403,
+  /** No such action, or the game or player is no longer there. */
+  notFound: 404,
+  methodNotAllowed: 405,
+  /** Too many wrong passwords from this address: refused without checking. */
+  tooManyTries: 429,
+  /** The server has no admin password, so nobody can sign in. */
+  notSetUp: 503,
+} as const;
 
 /** A player in a running game, as the admin sees them. */
 export interface AdminPlayer {

@@ -1,4 +1,7 @@
-# Check and build the game on every push to main, then deploy it to GitHub Pages.
+# Check and build the game on every push to main, then deploy it to GitHub Pages. Pages has no game
+# server: its admin sign-in, which opens the dev menu, is checked in the browser against a hash of
+# the repository secret PAGES_ADMIN_PASSWORD (set from secrets/pages.env by `npm run secrets:push`;
+# see design.md decision 35).
 # The deploy only runs if every check passes, so a broken push never replaces the live site.
 name: Deploy to GitHub Pages
 
@@ -30,7 +33,19 @@ jobs:
       - run: npm run lint
       - run: npm run format:check
       - run: npm test
+      # The build keeps a salted hash of the admin password for the browser to check (vite.config.ts).
+      # Without the secret, this copy has no admin sign-in and no dev menu.
+      - name: Check the admin password secret
+        env:
+          PAGES_ADMIN_PASSWORD: ${{ secrets.PAGES_ADMIN_PASSWORD }}
+        run: |
+          if [ -z "$PAGES_ADMIN_PASSWORD" ]; then
+            echo "::warning::No PAGES_ADMIN_PASSWORD secret: this Pages copy has no admin sign-in and no dev menu."
+          fi
       - run: npm run build
+        env:
+          VITE_DEPLOY_TARGET: pages
+          PAGES_ADMIN_PASSWORD: ${{ secrets.PAGES_ADMIN_PASSWORD }}
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
