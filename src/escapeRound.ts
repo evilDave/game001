@@ -19,6 +19,8 @@ import { Creature } from './creature';
 import { CREATURE_CONFIG } from './config/creature';
 import type { CreatureSounds } from './audio/creatureSounds';
 import type { KeyHearing, KeySoundLevels, KeySounds } from './audio/keySounds';
+import type { LookSound } from './audio/lookSound';
+import type { CrackSound } from './audio/crackSound';
 import { KeyGlitch } from './keyGlitch';
 import { hasLineOfSight } from './level/sight';
 import { walkingDistanceAt, walkingDistances } from './level/walkingDistance';
@@ -85,6 +87,8 @@ export class EscapeRound implements RoundActions {
     private readonly minimap: Minimap,
     private readonly sounds: CreatureSounds,
     private readonly keySounds: KeySounds,
+    /** The sounds of looking closer at an ordinary object, and of the crack appearing. */
+    private readonly effects: { look: LookSound; crack: CrackSound },
     /** Called once, when the player reaches the light and starts being pulled into it. */
     private readonly onEscaping: () => void,
     /** Called once, when the player has gone into the light, with the time taken in seconds. */
@@ -290,6 +294,7 @@ export class EscapeRound implements RoundActions {
     } else {
       this.hud.showMessage(prop.kind.message, GAME_CONFIG.messageSeconds);
       this.minimap.markChecked(prop.x, prop.z);
+      this.effects.look.play();
     }
   }
 
@@ -391,11 +396,12 @@ export class EscapeRound implements RoundActions {
     return this.built?.wallFaces.length ?? 0;
   }
 
-  openExit(wall: number) {
+  openExit(wall: number, appearing = true) {
     const face = this.built?.wallFaces[wall];
     if (!this.level || !this.built || !face || this.door) return;
     this.door = new ExitDoor(this.scene, this.level.theme.exitDoor, face, this.built.colliders);
     this.minimap.showExit(this.door.floorPosition.x, this.door.floorPosition.z);
+    if (appearing) this.effects.crack.play();
   }
 
   /**

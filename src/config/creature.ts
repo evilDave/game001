@@ -275,6 +275,33 @@ export const CREATURE_CONFIG = {
       /** Shortest time between groans, seconds, so a flickering line of sight does not repeat it. */
       cooldownSeconds: 10,
     },
+    /**
+     * The sound of being caught (design decision 42), the one loud sound in the game: the room hum
+     * cuts dead, and a short, harsh crash plays (a dissonant low drone, a burst of noise and a
+     * scrape rising in pitch, all distorted), then silence.
+     */
+    caught: {
+      /** Loudness, 0 to 1. */
+      volume: 0.8,
+      /** Length, seconds (it dies away over this). */
+      durationSeconds: 1.1,
+      /** Time it takes to hit full loudness, seconds. */
+      attackSeconds: 0.005,
+      /** Time the room hum takes to cut out, seconds (just enough to avoid a click). */
+      humCutSeconds: 0.02,
+      /** The drone: out-of-tune sawtooth voices (detune in cents) around a low pitch, Hz. */
+      drone: { hz: 55, voiceDetuneCents: [-40, 0, 35], gain: 0.6 },
+      /** The crash: noise through a low-pass filter (cutoff Hz, Q). */
+      crash: { cutoffHz: 1400, q: 0.7, gain: 1 },
+      /** The scrape: noise through a narrow band-pass filter (Q) sweeping up, Hz from and to. */
+      scrape: { startHz: 300, endHz: 2600, q: 6, gain: 0.7 },
+      /** Strength of the distortion: higher is harsher. */
+      distortion: 80,
+      /** Softens the distortion's harshness, Hz (a low-pass filter's cutoff). */
+      toneCutoffHz: 4500,
+      /** Length of the stored noise it is cut from, seconds. */
+      noiseSeconds: 1.5,
+    },
   },
   /** Its marker on the mini map, shown only on cells the player has already seen. */
   map: {

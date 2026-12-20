@@ -18,6 +18,7 @@ import { CreatureSounds } from './audio/creatureSounds';
 import { KeySounds } from './audio/keySounds';
 import { EscapeTune } from './audio/escapeTune';
 import { ESCAPE_CONFIG } from './config/escape';
+import { CREATURE_CONFIG } from './config/creature';
 import { setWhite } from './intoTheLight';
 import { CAMERA_CONFIG } from './config/camera';
 import { RENDERING_CONFIG } from './config/rendering';
@@ -36,6 +37,10 @@ import { OtherPoses, PoseSender } from './multiplayer/poses';
 import { OtherPlayers } from './multiplayer/otherPlayers';
 import { Bumps } from './multiplayer/bumps';
 import { GruntSound } from './audio/gruntSound';
+import { Footsteps } from './audio/footsteps';
+import { LookSound } from './audio/lookSound';
+import { CrackSound } from './audio/crackSound';
+import { CaughtSound } from './audio/caughtSound';
 import { SharedRound } from './multiplayer/sharedRound';
 import type { RoundRules } from './roundRules';
 import type { RoundSnapshot } from './multiplayer/roundState';
@@ -109,6 +114,10 @@ const creatureSounds = new CreatureSounds();
 const keySounds = new KeySounds();
 const escapeTune = new EscapeTune();
 const gruntSound = new GruntSound();
+const footsteps = new Footsteps(DEFAULT_THEME.audio.footsteps);
+const lookSound = new LookSound();
+const crackSound = new CrackSound();
+const caughtSound = new CaughtSound();
 
 let roundOver = false;
 /**
@@ -118,6 +127,8 @@ let roundOver = false;
 let started = false;
 /** True while the player is being pulled into the light and its tune is playing. */
 let escaping = false;
+/** True while the sound of being caught plays on after the round has ended. */
+let caughtSoundPlaying = false;
 /**
  * Release the mouse if it is captured. iPhone and iPad browsers cannot capture the mouse and have
  * no pointer lock functions at all, so calling them there would throw, and a throw inside the
@@ -164,6 +175,7 @@ const round = new EscapeRound(
   minimap,
   creatureSounds,
   keySounds,
+  { look: lookSound, crack: crackSound },
   () => {
     // Into the light: everything else fades out under the tune, which keeps playing (even if
     // the mouse is released) until its last chord has died away.
@@ -193,7 +205,17 @@ const round = new EscapeRound(
     player.reset(spawnOf(level));
     endRound(GAME_CONFIG.text.escaped.replace('{time}', formatTime(seconds)));
   },
-  () => endRound(GAME_CONFIG.text.caught),
+  () => {
+    // The hum cuts dead under the crash, and the audio keeps running until it has played out.
+    hum.fadeOut(CREATURE_CONFIG.sound.caught.humCutSeconds);
+    caughtSound.play();
+    caughtSoundPlaying = true;
+    setTimeout(() => {
+      caughtSoundPlaying = false;
+      refresh();
+    }, caughtSound.lengthSeconds * 1000);
+    endRound(GAME_CONFIG.text.caught);
+  },
 );
 
 let level: Level;
@@ -217,6 +239,7 @@ function newRound(seeded?: SeededMap, creatureAllowed = true, rules?: RoundRules
   level = parseLevel(make(random));
   built = buildLevel(scene, level, materials, random);
   player.reset(spawnOf(level));
+  footsteps.reset();
   setWhite(0);
   round.start(level, built, random, creatureAllowed, rules);
   outScreen.show(false);
@@ -590,13 +613,17 @@ function refresh() {
   lobby.showOnPause(started && !overlay.hidden);
   updateHostPanel();
   if (active) hum.start();
-  else if (!escaping) hum.pause();
-  // The creature's and the key's sounds play through the hum's audio, so they pause with it.
+  else if (!escaping && !caughtSoundPlaying) hum.pause();
+  // Every other sound plays through the hum's audio, so it pauses with it.
   if (hum.audioContext) {
     creatureSounds.attach(hum.audioContext);
     keySounds.attach(hum.audioContext);
     escapeTune.attach(hum.audioContext);
     gruntSound.attach(hum.audioContext);
+    footsteps.attach(hum.audioContext);
+    lookSound.attach(hum.audioContext);
+    crackSound.attach(hum.audioContext);
+    caughtSound.attach(hum.audioContext);
   }
 }
 
@@ -728,6 +755,7 @@ const devLights = new DevLights();
 engine.runRenderLoop(() => {
   const dt = Math.min(engine.getDeltaTime() / 1000, RENDERING_CONFIG.maxFrameTimeSeconds);
   player.update(dt);
+  footsteps.update(dt, player.lastMoveMetres);
   const session = lobby.session;
   if (session?.inGame) {
     const view = player.position;

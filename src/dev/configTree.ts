@@ -123,6 +123,9 @@ const APPLIES: [idStart: string, applies: Applies][] = [
   ['key.sound.hiss.bandQ', 'reload'],
   ['key.sound.glitch.hum', 'reload'],
   ['key.sound.glitch.static', 'reload'],
+  ['creature.sound.caught.noiseSeconds', 'reload'],
+  ['game.lookSound.noiseSeconds', 'reload'],
+  ['escape.crackSound.noiseSeconds', 'reload'],
   // The glitch's coloured copies of the key's object are made as each round starts.
   ['key.glitch.fringe.copies', 'nextRound'],
   ['game.objects', 'nextRound'],
@@ -135,6 +138,9 @@ const APPLIES: [idStart: string, applies: Applies][] = [
   ['theme.textures', 'reload'],
   ['theme.props.wear', 'reload'],
   ['theme.audio', 'reload'],
+  // The footsteps read their settings with every step, but for their stored noise.
+  ['theme.audio.footsteps', 'live'],
+  ['theme.audio.footsteps.noiseSeconds', 'reload'],
   ['generation', 'nextRound'],
   // Also used for the textures (made once) and the test maps (fixed as the page loads).
   ['generation.cellSizeMetres', 'reload'],

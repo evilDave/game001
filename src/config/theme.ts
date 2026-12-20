@@ -1,3 +1,5 @@
+import type { StepSettings } from '../audio/stepCounter';
+
 /**
  * A level's look and sound. DEFAULT_THEME holds the defaults; each level can override any part
  * of it (see LevelDefinition.theme). Colours are hex strings. Pixel sizes in texture settings are
@@ -180,6 +182,45 @@ export interface HumTheme {
   wobble: { rateHz: number; /** Share of the volume it varies by, 0 to 1. */ depth: number };
 }
 
+/** One foot's step, as multiples of the standard step's loudness and pitch. */
+export interface FootTheme {
+  gain: number;
+  pitch: number;
+}
+
+/**
+ * The player's own footsteps on this level's floor (design decision 42): a dull thump with a
+ * faint brush, one with each step actually walked.
+ */
+export interface FootstepsTheme {
+  /** Overall loudness, 0 to 1. */
+  volume: number;
+  /** How the steps fall as the player walks. */
+  steps: StepSettings;
+  /** The two feet sound slightly different, as real feet do. */
+  feet: { left: FootTheme; right: FootTheme };
+  /** Random change in loudness and in pitch from step to step, each as a share, 0 to 1. */
+  gainVariation: number;
+  pitchVariation: number;
+  /** The dull thump of the foot landing: noise through a low-pass filter (cutoff Hz, Q). */
+  thump: { cutoffHz: number; q: number; gain: number; decaySeconds: number };
+  /** Its weight: a low tone falling in pitch as it dies away, Hz from and to. */
+  body: { startHz: number; endHz: number; gain: number; decaySeconds: number };
+  /**
+   * The faint brush of the carpet's pile: noise through a band-pass filter (centre Hz, Q),
+   * starting a moment after the thump, seconds.
+   */
+  brush: {
+    delaySeconds: number;
+    bandHz: number;
+    bandQ: number;
+    gain: number;
+    decaySeconds: number;
+  };
+  /** Length of the stored noise the steps are cut from, seconds. */
+  noiseSeconds: number;
+}
+
 /** A point or size in metres: [x, y, z]. y is up. */
 export type Vec3Metres = [number, number, number];
 
@@ -283,6 +324,7 @@ export interface LevelTheme {
   };
   audio: {
     hum: HumTheme;
+    footsteps: FootstepsTheme;
   };
 }
 
@@ -548,6 +590,23 @@ export const DEFAULT_THEME: LevelTheme = {
       overtone: { harmonic: 4, gain: 0.03 },
       air: { gain: 0.18, lowpassHz: 700, loopSeconds: 3 },
       wobble: { rateHz: 0.23, depth: 0.08 },
+    },
+    footsteps: {
+      volume: 0.3,
+      steps: {
+        // At the player's 6.9 m/s, about 3.7 steps a second.
+        stepLengthMetres: 1.85,
+        firstStepMetres: 0.2,
+        minSpeed: 0.5,
+        stopSeconds: 0.15,
+      },
+      feet: { left: { gain: 1, pitch: 1 }, right: { gain: 0.85, pitch: 0.94 } },
+      gainVariation: 0.15,
+      pitchVariation: 0.08,
+      thump: { cutoffHz: 220, q: 0.7, gain: 1, decaySeconds: 0.09 },
+      body: { startHz: 70, endHz: 40, gain: 0.35, decaySeconds: 0.07 },
+      brush: { delaySeconds: 0.015, bandHz: 700, bandQ: 0.9, gain: 0.08, decaySeconds: 0.07 },
+      noiseSeconds: 0.5,
     },
   },
 };

@@ -1,4 +1,5 @@
 import { CREATURE_CONFIG } from '../config/creature';
+import { makeDistortionCurve } from './synth';
 
 type TapSettings = {
   gain: number;
@@ -10,9 +11,6 @@ type TapSettings = {
 
 /** Time constants an exponential fade takes to fall to about 2% (e^-4): close enough to silence. */
 const TIME_CONSTANTS_TO_SILENCE = 4;
-
-/** Points in the distortion's shaping curve. */
-const DISTORTION_CURVE_POINTS = 1024;
 
 /**
  * The creature's sounds, generated with the Web Audio API (design decision 7). Tapping: a dry
@@ -220,14 +218,4 @@ export class CreatureSounds {
     const { minGapSeconds, maxGapSeconds } = CREATURE_CONFIG.sound.fingers;
     return minGapSeconds + Math.random() * (maxGapSeconds - minGapSeconds);
   }
-}
-
-/** A soft-clipping curve for a WaveShaper: higher amount is harsher. */
-function makeDistortionCurve(amount: number): Float32Array<ArrayBuffer> {
-  const curve = new Float32Array(DISTORTION_CURVE_POINTS);
-  for (let i = 0; i < DISTORTION_CURVE_POINTS; i++) {
-    const x = (i * 2) / (DISTORTION_CURVE_POINTS - 1) - 1;
-    curve[i] = ((1 + amount) * x) / (1 + amount * Math.abs(x));
-  }
-  return curve;
 }

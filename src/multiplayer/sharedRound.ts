@@ -70,7 +70,7 @@ export class SharedRound implements RoundRules {
     const wall = this.state.exitWall;
     if (wall !== undefined) {
       this.round.removeKeyObject();
-      this.round.openExit(wall);
+      this.round.openExit(wall, false);
     }
     const you = session.you;
     this.round.setKeyQuietly(you !== undefined && this.state.holders.has(you));
