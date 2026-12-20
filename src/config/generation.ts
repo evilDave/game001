@@ -1,5 +1,6 @@
 /**
- * How Level 0's map is generated, fresh every round. Sizes are in grid cells; one cell is
+ * How Level 0's map is generated, fresh every round, and the defaults for every later level's
+ * (each level's changes are in src/config/levels/). Sizes are in grid cells; one cell is
  * cellSizeMetres square. The map mixes small rooms joined by corridors with larger open office
  * areas broken up by pillars and short walls. Every open cell can be reached from every other.
  */
@@ -41,6 +42,13 @@ export const GENERATION_CONFIG = {
     deadEndMinCells: 2,
     deadEndMaxCells: 6,
   },
+  /** Rows of chairs along room walls (their look is the theme's `chairs`). */
+  chairs: {
+    /** Chance that each side of a room gets a row along it, 0 to 1 (0: no chairs). */
+    wallShare: 0,
+    /** Share of rows turned to face the wall instead of the room, 0 to 1. */
+    facingWallShare: 0.3,
+  },
   lights: {
     /** Closest two ceiling lights may be, cells (counting diagonals). 2 means never side by side. */
     minSpacingCells: 2,
@@ -49,6 +57,8 @@ export const GENERATION_CONFIG = {
     darkPatchRadiusCells: 6,
     /** Share of lights kept inside a dark patch, 0 to 1. */
     darkPatchKeepShare: 0.15,
+    /** Share of the lights left that are dead: the panel is there, but gives no light, 0 to 1. */
+    deadShare: 0,
   },
 };
 

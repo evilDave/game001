@@ -2,7 +2,8 @@
  * Escaping into the light (design decision 29): on reaching the crack the player loses control,
  * slides sideways and turns until it is straight ahead in the middle of the view, then is pulled
  * into it, slowly at first and faster and faster, as it opens into a doorway of
- * light and the screen fades to white, to a rising "beaming up" tune. Then the win screen.
+ * light and the screen fades to white, to a rising "beaming up" tune. Then the win screen, or the
+ * next level.
  */
 export const ESCAPE_CONFIG = {
   /** From reaching the crack to a fully white screen, seconds (lining up, then the pull). */
@@ -80,8 +81,29 @@ export const ESCAPE_CONFIG = {
     startShare: 0.75,
     /** Time the screen stays fully white while the tune's last chord rings, seconds. */
     holdSeconds: 1.2,
-    /** Time the white takes to fade away as the win screen appears, seconds. */
+    /**
+     * Time the white takes to fade away as the win screen appears, or the next level, seconds.
+     */
     fadeOutSeconds: 0.8,
+  },
+  /**
+   * Out of a level that is not the last (design decision 43): once the white has held, the next
+   * level's name shows in it, then the white fades away with the player on the next level.
+   */
+  nextLevel: {
+    title: {
+      /** Time the name takes to fade in over the white, seconds. */
+      fadeInSeconds: 0.6,
+      /** Time from the name starting to show until the white starts to fade away, seconds. */
+      holdSeconds: 2,
+      color: '#4a4636',
+      /** Size of the name, CSS rem. */
+      sizeRem: 2.4,
+      /** Space between its letters, CSS em. */
+      letterSpacingEm: 0.12,
+    },
+    /** Time the next level's room hum takes to fade in as it shows, seconds. */
+    humFadeInSeconds: 1.5,
   },
   /** The tune: a rising, shimmering swell with a twinkling arpeggio over it, then a chord. */
   tune: {

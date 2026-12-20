@@ -1,6 +1,7 @@
 import type { Camera } from '@babylonjs/core/Cameras/camera';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { MINIMAP_CONFIG } from './config/minimap';
+import { mapColors, type MapColors } from './mapColors';
 import { GENERATION_CONFIG } from './config/generation';
 import { CONTROLS_CONFIG } from './config/controls';
 import { CREATURE_CONFIG } from './config/creature';
@@ -63,6 +64,8 @@ export class Minimap {
   /** The other players in a multiplayer game, set each frame. */
   private others: readonly OtherOnMap[] = [];
   private largeOpen = false;
+  /** This level's floor and wall colours, made from its coverings. */
+  private colors: MapColors = { floor: '', wall: '' };
 
   constructor(
     private readonly player: PlayerController,
@@ -83,6 +86,7 @@ export class Minimap {
   /** Forget the last round's map and start an empty one for `level`. */
   start(level: Level) {
     this.level = level;
+    this.colors = mapColors(level.theme);
     this.seen = new Uint8Array(level.cols * level.rows);
     this.lookedFrom = undefined;
     this.inSight = [];
@@ -288,7 +292,7 @@ export class Minimap {
   private markSeen(level: Level, col: number, row: number) {
     this.seen[row * level.cols + col] = 1;
 
-    const { colors } = MINIMAP_CONFIG;
+    const { colors } = this;
     this.paintCell(col, row, colors.floor);
     for (let dr = -1; dr <= 1; dr++) {
       for (let dc = -1; dc <= 1; dc++) {

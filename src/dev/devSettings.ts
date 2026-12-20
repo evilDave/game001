@@ -22,6 +22,8 @@ import {
 export interface DevState {
   /** Which map rounds are played on (an id from MAPS). */
   mapId: string;
+  /** Which level rounds start on (its number in LEVELS). */
+  startLevel: number;
   /** Whether the creature is in the game. */
   creature: boolean;
   /** Mark the key's object on the map. */
@@ -305,6 +307,7 @@ const STANDARD = new Map(ALL_TUNABLES.map((t) => [t.id, t.target[t.key] as Tunab
 
 const DEFAULT_STATE: DevState = {
   mapId: MAPS[0].id,
+  startLevel: 0,
   creature: true,
   showKey: false,
   revealMap: false,

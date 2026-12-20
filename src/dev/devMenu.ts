@@ -1,5 +1,6 @@
 import { DEV_CONFIG } from '../config/dev';
 import { MAPS } from '../level/maps';
+import { LEVELS } from '../config/levels';
 import {
   isGroup,
   tunablesIn,
@@ -217,9 +218,20 @@ export class DevMenu {
       saveDev();
       this.newRound();
     });
+    const levelSelect = make('select');
+    LEVELS.forEach((level, number) => {
+      levelSelect.append(make('option', { value: String(number), textContent: level.name }));
+    });
+    levelSelect.value = String(dev.startLevel);
+    levelSelect.addEventListener('change', () => {
+      dev.startLevel = Number(levelSelect.value);
+      saveDev();
+      this.newRound();
+    });
     const maps = this.section(
       'Map',
       this.row('Play on', select),
+      this.row('Start on', levelSelect),
       this.row(
         '',
         this.makeButton('New round', () => this.newRound()),

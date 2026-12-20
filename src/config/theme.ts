@@ -15,6 +15,8 @@ export interface LightingTheme {
     ceilingGapMetres: number;
     /** The panel's glow colour. */
     color: string;
+    /** The colour of a dead panel: one that gives no light (a `d` cell in the grid). */
+    deadColor: string;
   };
   /** The light each panel casts. */
   point: {
@@ -96,6 +98,40 @@ export interface CarpetTheme extends TextureBase {
   };
 }
 
+/**
+ * Painted walls: a flat colour (baseColor) above a darker band from the floor to about waist
+ * height, with a thin rail along the top of the band. The texture covers the wall's whole height
+ * once and repeats along it every metresPerRepeat.
+ */
+export interface PaintTheme extends TextureBase {
+  /** The darker band along the bottom of the wall. */
+  band: { color: string; heightMetres: number };
+  /** The thin rail along the top of the band. */
+  rail: { color: string; heightMetres: number };
+  /** Faint up-and-down marks left by a paint roller. */
+  rollerMarks: { count: number; widthPx: number; color: string; opacity: number };
+}
+
+/** Lino floor tiles: square tiles with thin seams, speckled, each a shade lighter or darker. */
+export interface LinoTheme extends TextureBase {
+  /** Tiles across one texture repeat (in each direction). */
+  tilesPerRepeat: number;
+  seams: { color: string; widthPx: number; opacity: number };
+  /** How much each tile's brightness differs from the next, at most, 0 to 255. */
+  tileShadeAmount: number;
+  /** Small speckles in the lino. */
+  flecks: {
+    count: number;
+    sizePx: number;
+    /** Share of flecks that are dark, 0 to 1. */
+    darkShare: number;
+    darkColor: string;
+    darkOpacity: number;
+    lightColor: string;
+    lightOpacity: number;
+  };
+}
+
 export interface CeilingTheme extends TextureBase {
   /** Ceiling tiles across one texture repeat (in each direction). */
   tilesPerRepeat: number;
@@ -163,6 +199,31 @@ export interface WallWearTheme {
     streakLengthMetres: number;
     streakHeightMetres: number;
   };
+}
+
+/**
+ * Now and then, far off, a soft chime of a number being called in a queue: a few bell-like
+ * notes, one after another, muffled and with a long tail, from no particular direction. Silent
+ * with a volume of 0 (Level 0).
+ */
+export interface ChimeTheme {
+  /** Loudness, 0 to 1; 0 is no chime. */
+  volume: number;
+  /** Time between one chime and the next, at random between these, seconds. */
+  minGapSeconds: number;
+  maxGapSeconds: number;
+  /** The notes, in order, Hz. */
+  notesHz: number[];
+  /** Time from one note to the next, seconds. */
+  noteGapSeconds: number;
+  /** Time each note rings for, seconds (it fades to near silence over this). */
+  ringSeconds: number;
+  /** Overtones above each note: multiples of its pitch, and their loudness against it, 0 to 1. */
+  overtones: { ratio: number; gain: number }[];
+  /** Muffles it, as if through walls: a low-pass filter, Hz. */
+  lowpassHz: number;
+  /** A faint echo, as in a large empty room. */
+  echo: { delaySeconds: number; feedback: number; gain: number };
 }
 
 export interface HumTheme {
@@ -312,19 +373,65 @@ export interface ExitDoorTheme {
   };
 }
 
+/**
+ * Rows of joined plastic chairs standing along room walls (design decision 43), one row to a
+ * cell's edge; rows in neighbouring cells meet as one long row. Placed by the map generator
+ * (GenerationConfig.chairs); built of boxes and lit like the office objects.
+ */
+export interface ChairsTheme {
+  /** Seats in one cell's length of a row. */
+  seatsPerCell: number;
+  seat: {
+    widthMetres: number;
+    depthMetres: number;
+    thicknessMetres: number;
+    /** Height of the top of the seat above the floor, metres. */
+    heightMetres: number;
+    color: string;
+  };
+  back: {
+    /** Height of the back above the seat, metres. */
+    heightMetres: number;
+    thicknessMetres: number;
+    color: string;
+  };
+  /** The metal beam the seats sit on, and the legs at each end of a cell's length of row. */
+  frame: {
+    color: string;
+    beamSizeMetres: number;
+    legWidthMetres: number;
+    /** How far in from each end of a cell's length of row the legs stand, metres. */
+    legInsetMetres: number;
+  };
+  /** Gap between the wall and the back of a row facing into the room, metres. */
+  wallGapMetres: number;
+  /** Gap between the wall and the front of a row turned to face it, metres. */
+  facingWallGapMetres: number;
+  /** Space kept clear of office objects around a row, metres. */
+  objectMarginMetres: number;
+}
+
 export interface LevelTheme {
   lighting: LightingTheme;
+  chairs: ChairsTheme;
   props: PropsTheme;
   exitDoor: ExitDoorTheme;
   textures: {
+    /** What covers the walls: wallpaper, or paint. */
+    wallKind: 'wallpaper' | 'paint';
     wallpaper: WallpaperTheme;
+    paint: PaintTheme;
     wallWear: WallWearTheme;
+    /** What covers the floor: carpet, or lino tiles. */
+    floorKind: 'carpet' | 'lino';
     carpet: CarpetTheme;
+    lino: LinoTheme;
     ceiling: CeilingTheme;
   };
   audio: {
     hum: HumTheme;
     footsteps: FootstepsTheme;
+    chime: ChimeTheme;
   };
 }
 
@@ -336,6 +443,7 @@ export const DEFAULT_THEME: LevelTheme = {
       lengthMetres: 1.2,
       ceilingGapMetres: 0.01,
       color: '#fffae6',
+      deadColor: '#77735f',
     },
     point: {
       color: '#fff5d6',
@@ -349,7 +457,30 @@ export const DEFAULT_THEME: LevelTheme = {
       intensity: 0.245,
     },
   },
+  // Only on levels whose map settings place chairs (Level 0 has none).
+  chairs: {
+    seatsPerCell: 4,
+    seat: {
+      widthMetres: 0.44,
+      depthMetres: 0.42,
+      thicknessMetres: 0.04,
+      heightMetres: 0.45,
+      color: '#4f6478',
+    },
+    back: { heightMetres: 0.4, thicknessMetres: 0.04, color: '#4f6478' },
+    frame: {
+      color: '#7e8286',
+      beamSizeMetres: 0.05,
+      legWidthMetres: 0.04,
+      legInsetMetres: 0.15,
+    },
+    wallGapMetres: 0.05,
+    facingWallGapMetres: 0.12,
+    objectMarginMetres: 0.15,
+  },
   textures: {
+    wallKind: 'wallpaper',
+    floorKind: 'carpet',
     wallpaper: {
       metresPerRepeat: 1,
       resolution: 512,
@@ -370,6 +501,17 @@ export const DEFAULT_THEME: LevelTheme = {
         halfHeightPx: 7,
       },
       noiseAmount: 10,
+    },
+    // Used by levels with painted walls (wallKind 'paint'); Level 0 has wallpaper.
+    paint: {
+      metresPerRepeat: 1,
+      resolution: 512,
+      seed: 5,
+      baseColor: '#b9c7ae',
+      band: { color: '#7f9579', heightMetres: 1 },
+      rail: { color: '#d8dccd', heightMetres: 0.05 },
+      rollerMarks: { count: 14, widthPx: 30, color: '#ffffff', opacity: 0.035 },
+      noiseAmount: 8,
     },
     // Every kind of wear has the same strength, so none stands out over the others.
     wallWear: {
@@ -418,6 +560,26 @@ export const DEFAULT_THEME: LevelTheme = {
         lightOpacity: 0.3,
       },
       noiseAmount: 36,
+    },
+    // Used by levels with lino floors (floorKind 'lino'); Level 0 has carpet.
+    lino: {
+      metresPerRepeat: 1.2,
+      resolution: 512,
+      seed: 6,
+      baseColor: '#9a9a92',
+      tilesPerRepeat: 4,
+      seams: { color: '#4a4a44', widthPx: 2, opacity: 0.5 },
+      tileShadeAmount: 10,
+      flecks: {
+        count: 9000,
+        sizePx: 2,
+        darkShare: 0.6,
+        darkColor: '#3c3c38',
+        darkOpacity: 0.45,
+        lightColor: '#e4e4dc',
+        lightOpacity: 0.4,
+      },
+      noiseAmount: 10,
     },
     ceiling: {
       metresPerRepeat: 1.2,
@@ -607,6 +769,21 @@ export const DEFAULT_THEME: LevelTheme = {
       body: { startHz: 70, endHz: 40, gain: 0.35, decaySeconds: 0.07 },
       brush: { delaySeconds: 0.015, bandHz: 700, bandQ: 0.9, gain: 0.08, decaySeconds: 0.07 },
       noiseSeconds: 0.5,
+    },
+    // Silent on Level 0; the settings are the defaults for levels that turn it up.
+    chime: {
+      volume: 0,
+      minGapSeconds: 25,
+      maxGapSeconds: 70,
+      notesHz: [659.3, 523.3],
+      noteGapSeconds: 0.55,
+      ringSeconds: 2.2,
+      overtones: [
+        { ratio: 2, gain: 0.25 },
+        { ratio: 3.01, gain: 0.08 },
+      ],
+      lowpassHz: 1400,
+      echo: { delaySeconds: 0.32, feedback: 0.35, gain: 0.4 },
     },
   },
 };

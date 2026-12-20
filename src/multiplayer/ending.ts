@@ -2,6 +2,7 @@ import type { PlayerId, RoundResult } from '../../shared/protocol';
 import { MULTIPLAYER_CONFIG } from '../config/multiplayer';
 import type { Ending } from './roundState';
 import { formatTime } from '../formatTime';
+import { levelTimesText } from '../levelTimes';
 
 const TEXT = MULTIPLAYER_CONFIG.text.ending;
 
@@ -13,7 +14,7 @@ function listNames(names: string[]): string {
 
 /**
  * What the end screen says to player `you` about how a round ended: a title, and a line under it
- * (the score) if there is one.
+ * (each level's time, or the score) if there is one.
  */
 export function endingText(
   ending: Ending,
@@ -21,7 +22,10 @@ export function endingText(
   nameOf: (id: PlayerId) => string,
 ): { title: string; detail?: string } {
   if (ending.outcome === 'won') {
-    return { title: TEXT.won.replace('{time}', formatTime(ending.seconds)) };
+    return {
+      title: TEXT.won.replace('{time}', formatTime(ending.seconds)),
+      detail: levelTimesText(ending.levelTimes),
+    };
   }
   if (you !== undefined && ending.abandoned.includes(you)) return { title: TEXT.leftBehind };
   return {

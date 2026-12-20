@@ -1,5 +1,6 @@
 import type { GenerationConfig } from '../config/generation';
 import type { Random } from '../random';
+import type { ChairRow } from './chairs';
 import type { LevelDefinition } from './level';
 import { STEPS, withRandomSpawn } from './randomSpawn';
 
@@ -11,7 +12,7 @@ interface Rect {
 }
 
 /**
- * Generate a random Level 0 map as grid data (decision 9), so it goes through the same parsing
+ * Generate a random map of a level as grid data (decision 9), so it goes through the same parsing
  * and building as a hand-written level.
  */
 export function generateLevel(
@@ -64,9 +65,9 @@ export function generateLevel(
     return placed;
   };
 
-  const { openAreas, rooms, corridors, lights } = config;
+  const { openAreas, rooms, corridors, lights, chairs } = config;
   const areas = place(openAreas.count, openAreas.minSizeCells, openAreas.maxSizeCells);
-  place(rooms.count, rooms.minSizeCells, rooms.maxSizeCells);
+  const roomRects = place(rooms.count, rooms.minSizeCells, rooms.maxSizeCells);
 
   // Pillars and short walls break up the open areas, kept off their edges.
   for (const area of areas) {
@@ -202,15 +203,31 @@ export function generateLevel(
     );
   }
 
+  // Some panels are dead: there, but giving no light. No random numbers are drawn for this
+  // when there are none, so a level without dead panels makes the same maps as before them.
+  const dead = new Set<number>();
+  if (lights.deadShare > 0) {
+    lit = lit.filter((l) => {
+      if (random() >= lights.deadShare) return true;
+      dead.add(l.row * cols + l.col);
+      return false;
+    });
+  }
+
   const litKeys = new Set(lit.map((l) => l.row * cols + l.col));
   const grid = open.map((line, row) =>
     line
       .map((isOpen, col) => {
         if (!isOpen) return '#';
-        return litKeys.has(row * cols + col) ? 'L' : '.';
+        const key = row * cols + col;
+        return litKeys.has(key) ? 'L' : dead.has(key) ? 'd' : '.';
       })
       .join(''),
   );
+
+  // Rows of chairs along room walls. No random numbers are drawn for them when there are none,
+  // so a level without chairs makes the same maps as before them.
+  const chairRows = chairs.wallShare > 0 ? placeChairs(roomRects, open, chairs, random) : [];
 
   // Start somewhere random, facing down the longest open stretch.
   return withRandomSpawn(
@@ -220,7 +237,58 @@ export function generateLevel(
       ceilingHeight: config.ceilingHeightMetres,
       spawnFacing: 'north', // Replaced by withRandomSpawn.
       grid,
+      chairRows,
     },
     random,
   );
+}
+
+/**
+ * Rows of chairs along the walls of `rooms` (design decision 43): each side of a room, by chance,
+ * gets a row along the cells there whose edge on that side is a wall. A cell that touches a way
+ * out of the room (a neighbouring open cell outside it) gets none, so no opening is narrowed, and
+ * a cell has at most one row, so rows never meet in a corner. Rows only take a strip along a
+ * wall, so every cell stays reachable.
+ */
+function placeChairs(
+  rooms: Rect[],
+  open: boolean[][],
+  chairs: GenerationConfig['chairs'],
+  random: Random,
+): ChairRow[] {
+  const rows: ChairRow[] = [];
+  const taken = new Set<string>();
+  const isOpen = (col: number, row: number) => open[row]?.[col] === true;
+  for (const room of rooms) {
+    const inRoom = (col: number, row: number) =>
+      col >= room.col &&
+      col < room.col + room.width &&
+      row >= room.row &&
+      row < room.row + room.depth;
+    const touchesWayOut = (col: number, row: number) =>
+      STEPS.some(
+        ({ dCol, dRow }) => isOpen(col + dCol, row + dRow) && !inRoom(col + dCol, row + dRow),
+      );
+    for (const step of STEPS) {
+      if (random() >= chairs.wallShare) continue;
+      const facesWall = random() < chairs.facingWallShare;
+      // The cells along this side of the room.
+      const cells: { col: number; row: number }[] = [];
+      if (step.dRow !== 0) {
+        const row = step.dRow < 0 ? room.row : room.row + room.depth - 1;
+        for (let col = room.col; col < room.col + room.width; col++) cells.push({ col, row });
+      } else {
+        const col = step.dCol < 0 ? room.col : room.col + room.width - 1;
+        for (let row = room.row; row < room.row + room.depth; row++) cells.push({ col, row });
+      }
+      for (const { col, row } of cells) {
+        const key = `${col},${row}`;
+        if (!isOpen(col, row) || isOpen(col + step.dCol, row + step.dRow)) continue;
+        if (taken.has(key) || touchesWayOut(col, row)) continue;
+        taken.add(key);
+        rows.push({ col, row, side: step.facing, facesWall });
+      }
+    }
+  }
+  return rows;
 }

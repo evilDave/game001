@@ -6,6 +6,7 @@
  *   #  wall (solid)
  *   .  floor
  *   L  floor with a ceiling light above it
+ *   d  floor with a dead ceiling light above it: the panel is there, but gives no light
  *   S  floor where the player starts (exactly one per level)
  *
  * Row 0 is the north edge of the map. Cells outside the grid count as walls.
@@ -13,6 +14,7 @@
 
 import { DEFAULT_THEME, type LevelTheme } from '../config/theme';
 import { deepMerge, type DeepPartial } from '../deepMerge';
+import type { ChairRow } from './chairs';
 
 export type Facing = 'north' | 'east' | 'south' | 'west';
 
@@ -24,9 +26,14 @@ export interface LevelDefinition {
   ceilingHeight: number;
   /** The direction the player faces at the start. */
   spawnFacing: Facing;
-  /** Changes to the default look and sound (DEFAULT_THEME) for this level. */
+  /** Changes to the level's look and sound (by default DEFAULT_THEME) for this map. */
   theme?: DeepPartial<LevelTheme>;
   grid: string[];
+  /**
+   * Rows of chairs, each along one edge of a floor cell with a wall beyond it. Listed beside the
+   * grid rather than in it, as a row sits on a cell's edge and faces one way.
+   */
+  chairRows?: ChairRow[];
 }
 
 export interface GridPosition {
@@ -43,21 +50,26 @@ export interface Level {
   /** floor[row][col] is true where the cell is walkable. */
   floor: boolean[][];
   lights: GridPosition[];
+  /** Ceiling light panels that give no light. */
+  deadLights: GridPosition[];
+  chairRows: ChairRow[];
   spawn: GridPosition & { facing: Facing };
-  /** The full theme: DEFAULT_THEME with this level's changes applied. */
+  /** The full theme: the level's theme (DEFAULT_THEME by default) with this map's changes. */
   theme: LevelTheme;
 }
 
-const FLOOR_CHARS = new Set(['.', 'L', 'S']);
+const FLOOR_CHARS = new Set(['.', 'L', 'd', 'S']);
 const KNOWN_CHARS = new Set(['#', ...FLOOR_CHARS]);
 
-export function parseLevel(def: LevelDefinition): Level {
+/** Parse `def` into a level, looking and sounding as `theme` (the level's) with def's changes. */
+export function parseLevel(def: LevelDefinition, theme: LevelTheme = DEFAULT_THEME): Level {
   const rows = def.grid.length;
   const cols = def.grid[0]?.length ?? 0;
   if (rows === 0 || cols === 0) throw new Error(`Level "${def.name}": the grid is empty`);
 
   const floor: boolean[][] = [];
   const lights: GridPosition[] = [];
+  const deadLights: GridPosition[] = [];
   let spawn: GridPosition | undefined;
 
   def.grid.forEach((line, row) => {
@@ -70,6 +82,7 @@ export function parseLevel(def: LevelDefinition): Level {
           throw new Error(`Level "${def.name}": unknown cell "${char}" at row ${row}, col ${col}`);
         }
         if (char === 'L') lights.push({ col, row });
+        if (char === 'd') deadLights.push({ col, row });
         if (char === 'S') {
           if (spawn) throw new Error(`Level "${def.name}": more than one spawn point`);
           spawn = { col, row };
@@ -89,8 +102,10 @@ export function parseLevel(def: LevelDefinition): Level {
     rows,
     floor,
     lights,
+    deadLights,
+    chairRows: def.chairRows ?? [],
     spawn: { ...spawn, facing: def.spawnFacing },
-    theme: deepMerge(DEFAULT_THEME, def.theme),
+    theme: deepMerge(theme, def.theme),
   };
 }
 

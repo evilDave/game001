@@ -6,6 +6,25 @@ import type { ExitDoor } from './exitDoor';
 /** The white that covers the screen as the player goes into the light. */
 const white = document.getElementById('into-light') as HTMLElement;
 
+/** The next level's name, shown in the white on the way to it. */
+const levelTitle = document.getElementById('level-title') as HTMLElement;
+{
+  const { color, sizeRem, letterSpacingEm } = ESCAPE_CONFIG.nextLevel.title;
+  levelTitle.style.color = color;
+  levelTitle.style.fontSize = `${sizeRem}rem`;
+  levelTitle.style.letterSpacing = `${letterSpacingEm}em`;
+}
+
+/**
+ * Show `name` in the middle of the white, fading in over `fadeSeconds`; or, with no name, fade
+ * the one showing away.
+ */
+export function setLevelTitle(name: string | undefined, fadeSeconds = 0) {
+  if (name !== undefined) levelTitle.textContent = name;
+  levelTitle.style.transition = fadeSeconds > 0 ? `opacity ${fadeSeconds}s` : '';
+  levelTitle.style.opacity = name === undefined ? '0' : '1';
+}
+
 /** Cover the screen with `opacity` of white (0 to 1), fading to it over `fadeSeconds`. */
 export function setWhite(opacity: number, fadeSeconds = 0) {
   white.style.transition = fadeSeconds > 0 ? `opacity ${fadeSeconds}s` : '';

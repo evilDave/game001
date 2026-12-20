@@ -6,6 +6,7 @@ import { ESCAPE_CONFIG } from '../config/escape';
 import { GAME_CONFIG } from '../config/game';
 import { GENERATION_CONFIG } from '../config/generation';
 import { KEY_CONFIG } from '../config/key';
+import { LEVELS } from '../config/levels';
 import { MINIMAP_CONFIG } from '../config/minimap';
 import { PLAYER_CONFIG } from '../config/player';
 import { RENDERING_CONFIG } from '../config/rendering';
@@ -84,6 +85,13 @@ const ROOTS: { id: string; label: string; codeName: string; config: object }[] =
   { id: 'escape', label: 'Escape', codeName: 'ESCAPE_CONFIG', config: ESCAPE_CONFIG },
   { id: 'minimap', label: 'Map', codeName: 'MINIMAP_CONFIG', config: MINIMAP_CONFIG },
   { id: 'theme', label: 'Look and sound', codeName: 'DEFAULT_THEME', config: DEFAULT_THEME },
+  // Each level's changes to the look and sound and to the map settings above.
+  ...LEVELS.map((level, number) => ({
+    id: `level${number}`,
+    label: level.name,
+    codeName: `LEVELS[${number}]`,
+    config: level,
+  })),
   {
     id: 'generation',
     label: 'Map generation',
@@ -131,16 +139,30 @@ const APPLIES: [idStart: string, applies: Applies][] = [
   ['game.objects', 'nextRound'],
   ['minimap.corner.marginPx', 'reload'],
   ['minimap.imagePixelsPerCell', 'nextRound'],
+  // The map's floor and wall colours are made from the level's coverings when a round starts.
+  ['minimap.colors.floor', 'nextRound'],
+  ['minimap.colors.wall', 'nextRound'],
   // Each round's map and level are built from the theme and generation settings.
   ['theme', 'nextRound'],
-  // Made once: the materials and textures, and the room's hum.
+  // Made once for each level, the first time it is built: its materials, textures and objects'
+  // wear. The room's hum takes a level's settings as the level starts.
   ['theme.lighting.panel.color', 'reload'],
   ['theme.textures', 'reload'],
   ['theme.props.wear', 'reload'],
-  ['theme.audio', 'reload'],
   // The footsteps read their settings with every step, but for their stored noise.
   ['theme.audio.footsteps', 'live'],
   ['theme.audio.footsteps.noiseSeconds', 'reload'],
+  ['theme.props.cylinderSegments', 'reload'],
+  // A level's own changes, as the theme's and the map settings'.
+  ...LEVELS.flatMap((_, number): [string, Applies][] => [
+    [`level${number}`, 'nextRound'],
+    [`level${number}.theme.lighting.panel.color`, 'reload'],
+    [`level${number}.theme.textures`, 'reload'],
+    [`level${number}.theme.props.wear`, 'reload'],
+    [`level${number}.theme.props.cylinderSegments`, 'reload'],
+    [`level${number}.generation.cellSizeMetres`, 'reload'],
+    [`level${number}.generation.ceilingHeightMetres`, 'reload'],
+  ]),
   ['generation', 'nextRound'],
   // Also used for the textures (made once) and the test maps (fixed as the page loads).
   ['generation.cellSizeMetres', 'reload'],

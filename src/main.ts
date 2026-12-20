@@ -6,20 +6,24 @@ import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 import { Color4 } from '@babylonjs/core/Maths/math.color';
 import { Tools } from '@babylonjs/core/Misc/tools';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
-import { buildLevel, LevelMaterials, type BuiltLevel } from './level/buildLevel';
+import { buildLevel, type BuiltLevel } from './level/buildLevel';
 import { cellCenter, facingToYaw, parseLevel, type Level } from './level/level';
 import { generatedMap, mapById, type SeededMap } from './level/maps';
-import { GENERATION_CONFIG, MULTIPLAYER_GENERATION_CONFIG } from './config/generation';
-import { DEFAULT_THEME } from './config/theme';
+import { LevelLooks } from './level/levelLooks';
+import { isLastLevel, levelConfig, levelGeneration, levelTheme } from './level/levels';
+import { LEVELS } from './config/levels';
+import { levelTimesText, type LevelTime } from './levelTimes';
 import { createRandom, randomSeed } from './random';
 import { PlayerController } from './player';
 import { RoomHum } from './audio/roomHum';
+import { Chime } from './audio/chime';
 import { CreatureSounds } from './audio/creatureSounds';
 import { KeySounds } from './audio/keySounds';
 import { EscapeTune } from './audio/escapeTune';
 import { ESCAPE_CONFIG } from './config/escape';
+import { DEFAULT_THEME } from './config/theme';
 import { CREATURE_CONFIG } from './config/creature';
-import { setWhite } from './intoTheLight';
+import { setLevelTitle, setWhite } from './intoTheLight';
 import { CAMERA_CONFIG } from './config/camera';
 import { RENDERING_CONFIG } from './config/rendering';
 import { GAME_CONFIG } from './config/game';
@@ -97,23 +101,21 @@ scene.clearColor = Color4.FromHexString(RENDERING_CONFIG.clearColor);
 // Nothing reacts to the mouse hovering over meshes, so skip checking every mesh on every move.
 scene.skipPointerMovePicking = true;
 
-const materials = new LevelMaterials(
-  scene,
-  DEFAULT_THEME,
-  GENERATION_CONFIG.cellSizeMetres,
-  GENERATION_CONFIG.ceilingHeightMetres,
-);
+/** Each level's materials and objects, made the first time the level is built. */
+const looks = new LevelLooks(scene);
 
 const camera = new FreeCamera('camera', Vector3.Zero(), scene);
 camera.minZ = CAMERA_CONFIG.nearClipMetres;
 camera.fov = Tools.ToRadians(CAMERA_CONFIG.fieldOfViewDegrees);
 
 const player = new PlayerController(scene, camera, canvas, { x: 0, z: 0, yaw: 0 });
-const hum = new RoomHum(DEFAULT_THEME.audio.hum);
+const hum = new RoomHum(levelTheme(0).audio.hum);
+const chime = new Chime(levelTheme(0).audio.chime);
 const creatureSounds = new CreatureSounds();
 const keySounds = new KeySounds();
 const escapeTune = new EscapeTune();
 const gruntSound = new GruntSound();
+// The same on every level for now: read live from the default theme, so tuning shows at once.
 const footsteps = new Footsteps(DEFAULT_THEME.audio.footsteps);
 const lookSound = new LookSound();
 const crackSound = new CrackSound();
@@ -129,6 +131,11 @@ let started = false;
 let escaping = false;
 /** True while the sound of being caught plays on after the round has ended. */
 let caughtSoundPlaying = false;
+/**
+ * True from the end of the pull into the light until the next level shows (its name in the
+ * white): the player is held, and the hum stays faded out.
+ */
+let movingOn = false;
 /**
  * Release the mouse if it is captured. iPhone and iPad browsers cannot capture the mouse and have
  * no pointer lock functions at all, so calling them there would throw, and a throw inside the
@@ -168,7 +175,6 @@ function endRound(text: string, detail?: string, multiplayer = false) {
 }
 const round = new EscapeRound(
   scene,
-  DEFAULT_THEME,
   camera,
   player,
   hud,
@@ -188,11 +194,16 @@ const round = new EscapeRound(
     }, escapeTune.lengthSeconds * 1000);
   },
   (seconds) => {
-    setWhite(0, ESCAPE_CONFIG.white.fadeOutSeconds);
     // Out of a multiplayer round: wait for the others, on a screen saying who is out. The player
     // stays where they went in, so a player let in now appears there.
     // If that ended the round, its ending shows instead.
     if (lobby.inGame) {
+      // Everyone is out of this level: on to the next, from the white.
+      if (shared.state.levelOver) {
+        showNextLevelTitle();
+        return;
+      }
+      setWhite(0, ESCAPE_CONFIG.white.fadeOutSeconds);
       if (shared.state.ending) {
         showEnding(shared.state.ending);
         return;
@@ -200,10 +211,19 @@ const round = new EscapeRound(
       showOutScreen();
       return;
     }
-    // Gone through the light: back to where they started, behind the win screen, as the
-    // white fades away.
+    levelTimes.push({ level: levelNumber, seconds: seconds - levelStartSeconds });
+    if (!isLastLevel(levelNumber)) {
+      moveOn(seconds);
+      return;
+    }
+    // Gone through the last level's light: back to where they started, behind the win screen,
+    // as the white fades away.
+    setWhite(0, ESCAPE_CONFIG.white.fadeOutSeconds);
     player.reset(spawnOf(level));
-    endRound(GAME_CONFIG.text.escaped.replace('{time}', formatTime(seconds)));
+    endRound(
+      GAME_CONFIG.text.escaped.replace('{time}', formatTime(seconds)),
+      levelTimesText(levelTimes),
+    );
   },
   () => {
     // The hum cuts dead under the crash, and the audio keeps running until it has played out.
@@ -220,31 +240,93 @@ const round = new EscapeRound(
 
 let level: Level;
 let built: BuiltLevel | undefined;
-/** The seed and settings the current round's map was made from, if it was given them. */
+/** The level being played: its number in LEVELS. */
+let levelNumber = 0;
+/** The round's clock when this level started, seconds. */
+let levelStartSeconds = 0;
+/** How long each level this round has taken so far, in order. */
+let levelTimes: LevelTime[] = [];
+/** The seed and settings the current level's map was made from, if it was given them. */
 let seededMap: SeededMap | undefined;
 const spawnOf = (l: Level) => ({ ...cellCenter(l, l.spawn), yaw: facingToYaw(l.spawn.facing) });
 
+/** The level a round starts on: Level 0, or another chosen in the dev menu. */
+function firstLevel(): number {
+  return Math.min(Math.max(0, Math.floor(dev.startLevel)), LEVELS.length - 1);
+}
+
 /**
- * Make a map, build it, and start a round on it with the player at its start. The map is `seeded`
- * if given (the same seed and settings always give the same map and objects), otherwise a fresh
- * one of the kind chosen in the dev menu (standard if none). Without `creatureAllowed` the round
- * has no creature at all (multiplayer). `rules` decide the key and the exit (single-player's if
- * not given).
+ * Make a map of level `number`, build it in the level's look, and start it with the player at its
+ * start, `seconds` into the round. The map is `seeded` if given (the same seed and settings always
+ * give the same map and objects), otherwise a fresh one of the kind chosen in the dev menu
+ * (standard if none), from the level's own settings. A `multiplayer` level has no creature, nor
+ * does a level without one. `rules` decide the key and the exit (single-player's if not given).
  */
-function newRound(seeded?: SeededMap, creatureAllowed = true, rules?: RoundRules) {
+function startLevel(
+  number: number,
+  seeded?: SeededMap,
+  multiplayer = false,
+  rules?: RoundRules,
+  seconds = 0,
+) {
+  levelNumber = number;
+  levelStartSeconds = seconds;
   seededMap = seeded;
+  const config = levelConfig(number);
+  const theme = levelTheme(number);
   const random = createRandom(seeded?.seed ?? randomSeed());
   built?.dispose();
-  const make = seeded ? generatedMap(seeded.settings) : mapById(dev.mapId).make;
-  level = parseLevel(make(random));
-  built = buildLevel(scene, level, materials, random);
+  const definition = seeded
+    ? generatedMap(random, seeded.settings, config.name)
+    : mapById(dev.mapId).make(random, levelGeneration(number, false), config.name);
+  level = parseLevel(definition, theme);
+  built = buildLevel(scene, level, looks.get(number, level), random);
+  hum.setTheme(theme.audio.hum);
+  chime.setTheme(theme.audio.chime);
   player.reset(spawnOf(level));
   footsteps.reset();
-  setWhite(0);
-  round.start(level, built, random, creatureAllowed, rules);
+  round.start(level, built, random, config.creature && !multiplayer, rules, seconds);
+}
+
+/**
+ * Start a new round: on the level of `seeded` if given, otherwise the first level. See startLevel.
+ * While `arriving` on the next level of a multiplayer round, the white and its name stay up.
+ */
+function newRound(seeded?: SeededMap, multiplayer = false, rules?: RoundRules, arriving = false) {
+  levelTimes = [];
+  if (!arriving) {
+    movingOn = false;
+    pendingWelcome = undefined;
+    setLevelTitle(undefined);
+    setWhite(0);
+  }
+  startLevel(seeded?.level ?? firstLevel(), seeded, multiplayer, rules);
   outScreen.show(false);
   started = false;
   refresh();
+}
+
+/**
+ * Alone, through the light of a level that is not the last, `seconds` into the round: show the
+ * next level's name in the white, then build the next level behind it and fade the white away
+ * with the player at its start, in control, the clock running on (design decision 43).
+ */
+function moveOn(seconds: number) {
+  const next = levelNumber + 1;
+  const { title } = ESCAPE_CONFIG.nextLevel;
+  movingOn = true;
+  player.hold();
+  setLevelTitle(levelConfig(next).name, title.fadeInSeconds);
+  setTimeout(() => {
+    // A new round was started meanwhile (from the dev menu): it wins.
+    if (!movingOn) return;
+    startLevel(next, undefined, false, undefined, seconds);
+    movingOn = false;
+    setLevelTitle(undefined, ESCAPE_CONFIG.white.fadeOutSeconds);
+    setWhite(0, ESCAPE_CONFIG.white.fadeOutSeconds);
+    if (player.isActive) hum.fadeIn(ESCAPE_CONFIG.nextLevel.humFadeInSeconds);
+    refresh();
+  }, title.holdSeconds * 1000);
 }
 /** Where the other players in a multiplayer game stand, and sending them where this one does. */
 const otherPoses = new OtherPoses();
@@ -288,7 +370,80 @@ const shared = new SharedRound(round, {
     lobby.showWaitingForHost(waiting);
     if (waiting) holdStill();
   },
+  levelOver: () => moveOnTogether(),
 });
+/**
+ * Multiplayer: the host's welcome to the next level, kept until this player's own way there has
+ * shown the level's name long enough (or their pull into the light has finished).
+ */
+let pendingWelcome: Extract<RoundMessage, { type: 'welcome' }> | undefined;
+/** Multiplayer: whether this player's way to the next level has shown its name long enough. */
+let titleShown = false;
+/**
+ * Multiplayer: everyone is out of this level, which is not the last, so the whole game moves on
+ * to the next together (design decision 43). A player still being pulled into the light finishes
+ * first (the escape handler carries on from there).
+ */
+function moveOnTogether() {
+  movingOn = true;
+  titleShown = false;
+  if (!round.isEscaping) showNextLevelTitle();
+}
+/**
+ * Multiplayer, on the way to the next level: fade to white with its name. Then the host starts
+ * it for everyone; a guest enters it when the host's welcome is here.
+ */
+function showNextLevelTitle() {
+  const { title } = ESCAPE_CONFIG.nextLevel;
+  outScreen.show(false);
+  devMenu.close();
+  player.hold();
+  setWhite(1, title.fadeInSeconds);
+  setLevelTitle(levelConfig(levelNumber + 1).name, title.fadeInSeconds);
+  refresh();
+  setTimeout(() => {
+    if (!movingOn) return;
+    titleShown = true;
+    if (lobby.session?.isHost) {
+      startNextLevelForEveryone();
+    } else if (pendingWelcome) {
+      const welcome = pendingWelcome;
+      pendingWelcome = undefined;
+      enterRound(welcome);
+    }
+  }, title.holdSeconds * 1000);
+}
+/** The next level shows: the white and its name fade away. */
+function finishMovingOn() {
+  movingOn = false;
+  titleShown = false;
+  setLevelTitle(undefined, ESCAPE_CONFIG.white.fadeOutSeconds);
+  setWhite(0, ESCAPE_CONFIG.white.fadeOutSeconds);
+  if (player.isActive) hum.fadeIn(ESCAPE_CONFIG.nextLevel.humFadeInSeconds);
+  refresh();
+}
+/**
+ * Host: start the next level for everyone still in the game, on a fresh map, the round's clock
+ * running on. Each guest is sent it, with a spot of their own beside the host.
+ */
+function startNextLevelForEveryone() {
+  const session = lobby.session;
+  if (!session?.isHost || !session.inGame) return;
+  const next = levelNumber + 1;
+  const seconds = round.seconds;
+  const snapshot = shared.state.nextLevel();
+  newMultiplayerRound(
+    { level: next, seed: randomSeed(), settings: levelGeneration(next, true) },
+    seconds,
+    snapshot,
+    true,
+  );
+  otherPoses.clear();
+  poseSender.resend();
+  sendWelcomeBeside(session, seconds);
+  saveHostRound();
+  finishMovingOn();
+}
 /** Show how a multiplayer round ended, as this player sees it. */
 function showEnding(ending: Ending) {
   const { title, detail } = endingText(ending, lobby.session?.you, (id) => shared.nameOf(id));
@@ -451,14 +606,21 @@ function enterRound(welcome: Extract<RoundMessage, { type: 'welcome' }>) {
     refreshRound(welcome);
     return;
   }
+  // On the way to the next level: enter it once its name has shown (design decision 43).
+  const arriving = movingOn && welcome.map.level > levelNumber;
+  if (arriving && !titleShown) {
+    pendingWelcome = welcome;
+    return;
+  }
   roundOver = false;
   endScreen.hidden = true;
-  newMultiplayerRound(welcome.map, welcome.seconds, welcome.round);
+  newMultiplayerRound(welcome.map, welcome.seconds, welcome.round, arriving);
   otherPoses.clear();
   poseSender.resend();
   player.reset(welcome.stand);
   followHostRound(welcome.round, welcome.refresh === true);
   shared.hostIsBack();
+  if (arriving) finishMovingOn();
   refresh();
 }
 /**
@@ -473,6 +635,10 @@ function followHostRound(snapshot: RoundSnapshot, returning: boolean) {
     round.end();
     if (returning) showEnding(snapshot.ending);
     else endRound(MULTIPLAYER_CONFIG.text.ending.joinedAfter, undefined, true);
+    return;
+  }
+  if (snapshot.levelOver) {
+    if (!movingOn) moveOnTogether();
     return;
   }
   const out = you !== undefined && snapshot.escaped.includes(you);
@@ -492,7 +658,11 @@ function refreshRound(welcome: Extract<RoundMessage, { type: 'welcome' }>) {
   refresh();
 }
 function sameMap(a: SeededMap, b: SeededMap): boolean {
-  return a.seed === b.seed && JSON.stringify(a.settings) === JSON.stringify(b.settings);
+  return (
+    a.level === b.level &&
+    a.seed === b.seed &&
+    JSON.stringify(a.settings) === JSON.stringify(b.settings)
+  );
 }
 /** Host: bring every guest into line with the host's round (add-rejoining design.md decision 8). */
 function refreshGuests() {
@@ -545,6 +715,9 @@ function carryOnHostRound(): boolean {
   if (saved.round.ending) {
     round.end();
     showEnding(saved.round.ending);
+  } else if (saved.round.levelOver) {
+    round.end();
+    moveOnTogether();
   } else if (you !== undefined && saved.round.escaped.includes(you)) {
     showOutScreen();
   }
@@ -573,6 +746,15 @@ function startRoundForEveryone(): boolean {
   session.sendRoundStarted();
   otherPoses.clear();
   poseSender.resend();
+  sendWelcomeBeside(session, 0);
+  refresh();
+  return true;
+}
+/**
+ * Host: send every guest the level just started, `seconds` into the round, each with a spot of
+ * their own beside the host.
+ */
+function sendWelcomeBeside(session: NonNullable<typeof lobby.session>, seconds: number) {
   const host = { ...player.position, yaw: player.yawRadians };
   const taken: { x: number; z: number }[] = [host];
   for (const id of session.players.keys()) {
@@ -580,10 +762,8 @@ function startRoundForEveryone(): boolean {
     const stand = standBeside(level, host, taken);
     taken.push(stand);
     const map = seededMap!;
-    session.fromHost({ type: 'welcome', map, seconds: 0, stand, round: shared.snapshot() }, id);
+    session.fromHost({ type: 'welcome', map, seconds, stand, round: shared.snapshot() }, id);
   }
-  refresh();
-  return true;
 }
 mpPlayAgain.textContent = MULTIPLAYER_CONFIG.text.ending.playAgain;
 mpEndWait.textContent = MULTIPLAYER_CONFIG.text.ending.waitForHost;
@@ -612,8 +792,8 @@ function refresh() {
   // The pause screen of a multiplayer game shows the host the invite code.
   lobby.showOnPause(started && !overlay.hidden);
   updateHostPanel();
-  if (active) hum.start();
-  else if (!escaping && !caughtSoundPlaying) hum.pause();
+  if (active && !movingOn) hum.start();
+  else if (!active && !escaping && !caughtSoundPlaying) hum.pause();
   // Every other sound plays through the hum's audio, so it pauses with it.
   if (hum.audioContext) {
     creatureSounds.attach(hum.audioContext);
@@ -624,6 +804,7 @@ function refresh() {
     lookSound.attach(hum.audioContext);
     crackSound.attach(hum.audioContext);
     caughtSound.attach(hum.audioContext);
+    chime.attach(hum.audioContext);
   }
 }
 
@@ -657,7 +838,8 @@ function enterGame() {
   } else {
     captureMouse();
   }
-  hum.start();
+  // On the way to the next level the hum stays faded out until it shows.
+  if (!movingOn) hum.start();
   refresh();
 }
 // Before a round starts only the play buttons start it; once started, a click anywhere resumes.
@@ -679,14 +861,22 @@ function play(withCreature: boolean) {
  * runs on while this player is out of the game.
  */
 function newMultiplayerRound(
-  seeded: SeededMap = { seed: randomSeed(), settings: MULTIPLAYER_GENERATION_CONFIG },
+  seeded: SeededMap = {
+    level: firstLevel(),
+    seed: randomSeed(),
+    settings: levelGeneration(firstLevel(), true),
+  },
   seconds = 0,
   snapshot?: RoundSnapshot,
+  arriving = false,
 ) {
-  newRound(seeded, false, shared);
+  newRound(seeded, true, shared, arriving);
   round.runClockFrom(seconds);
   roundStartedAt = Date.now() - seconds * 1000;
-  shared.start(lobby.session!, snapshot);
+  shared.start(
+    lobby.session!,
+    snapshot ?? { level: seeded.level, levelTimes: [], holders: [], escaped: [] },
+  );
   started = true;
 }
 
@@ -774,6 +964,9 @@ engine.runRenderLoop(() => {
   }
   minimap.setOthers(otherPlayers.drawn);
   round.update(dt);
+  // The level's far-off chime counts down only while the player is in the level.
+  if (player.isActive && !roundOver && !escaping && !movingOn && !round.isEscaping)
+    chime.update(dt);
   // The host passes keys on between players who touch.
   if (session?.isHost && session.inGame && !roundOver) {
     shared.update(insidePositions(), (a, b) => hasLineOfSight(level, a, b));
