@@ -3,11 +3,12 @@ import { StepCounter, type Foot } from './stepCounter';
 import { noiseHit, toneHit, vary, whiteNoise } from './synth';
 
 /**
- * The player's own footsteps on the carpet (design decision 42), generated with the Web Audio
+ * The player's own footsteps on the floor (design decision 42), generated with the Web Audio
  * API: with each step actually walked, a dull thump (low-passed noise over a low, falling tone)
- * and a faint brush of the carpet's pile. Standing still, or pushing into a wall, is silent.
+ * and a faint brush of the floor. Standing still, or pushing into a wall, is silent. Each level
+ * can tune them to its floor (Level 2's concrete, decision 45).
  *
- * It reads its theme on every step, so changes show at once (but for noiseSeconds). It plays
+ * It reads its theme on every step (but for noiseSeconds and how the steps fall). It plays
  * through the audio context it is given (the room hum's), so pausing that pauses this.
  */
 export class Footsteps {
@@ -15,7 +16,7 @@ export class Footsteps {
   private noise: AudioBuffer | undefined;
   private readonly counter: StepCounter;
 
-  constructor(private readonly theme: FootstepsTheme) {
+  constructor(private theme: FootstepsTheme) {
     this.counter = new StepCounter(theme.steps);
   }
 
@@ -24,6 +25,11 @@ export class Footsteps {
     if (this.context) return;
     this.context = context;
     this.noise = whiteNoise(context, this.theme.noiseSeconds);
+  }
+
+  /** Step as `theme` says from now on (a new level's). */
+  setTheme(theme: FootstepsTheme) {
+    this.theme = theme;
   }
 
   /** Standing still again, the next step a first step (for a new round, or a jump to a new spot). */

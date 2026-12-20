@@ -37,18 +37,28 @@ describe('Referee across levels', () => {
     });
   });
 
-  it("wins when everyone is out of the last level, with each level's time", () => {
+  it('moves the game on from Level 1, which is not the last', () => {
     const referee = bothHoldingKeys(1, [{ level: 0, seconds: 192 }]);
     referee.escape(1, 400);
-    const events = referee.escape(2, 437);
+    expect(referee.escape(2, 437).at(-1)).toEqual({ type: 'level-over', seconds: 437 });
+  });
+
+  it("wins when everyone is out of the last level, with each level's time", () => {
+    const referee = bothHoldingKeys(2, [
+      { level: 0, seconds: 192 },
+      { level: 1, seconds: 245 },
+    ]);
+    referee.escape(1, 700);
+    const events = referee.escape(2, 737);
     expect(events.at(-1)).toEqual({
       type: 'round-over',
       ending: {
         outcome: 'won',
-        seconds: 437,
+        seconds: 737,
         levelTimes: [
           { level: 0, seconds: 192 },
           { level: 1, seconds: 245 },
+          { level: 2, seconds: 300 },
         ],
         escaped: [1, 2],
         caught: [],

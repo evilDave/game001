@@ -3,10 +3,13 @@ import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTextur
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { RENDERING_CONFIG } from './config/rendering';
 import type {
+  BlockworkTheme,
   CarpetTheme,
   CeilingTheme,
+  ConcreteTheme,
   LinoTheme,
   PaintTheme,
+  ShelvingTheme,
   WallWearTheme,
   WallpaperTheme,
 } from './config/theme';
@@ -150,9 +153,7 @@ export function createLinoTexture(scene: Scene, theme: LinoTheme): DynamicTextur
   for (let row = 0; row < theme.tilesPerRepeat; row++) {
     for (let col = 0; col < theme.tilesPerRepeat; col++) {
       const shade = (random() - 0.5) * 2 * theme.tileShadeAmount;
-      ctx.fillStyle =
-        shade < 0 ? `rgba(0,0,0,${-shade / 255})` : `rgba(255,255,255,${shade / 255})`;
-      ctx.fillRect(col * tile, row * tile, tile, tile);
+      shadeRect(ctx, shade, col * tile, row * tile, tile, tile);
     }
   }
   drawFlecks(ctx, size, random, theme.flecks);
@@ -201,6 +202,184 @@ export function createPaintTexture(
 
   addNoise(ctx, size, random, theme.noiseAmount);
   return toTexture('paint', canvas, scene);
+}
+
+/** Fill `rect` darker or lighter by `shade` (-255 to 255), over what is there. */
+function shadeRect(
+  ctx: CanvasRenderingContext2D,
+  shade: number,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+) {
+  ctx.fillStyle = shade < 0 ? `rgba(0,0,0,${-shade / 255})` : `rgba(255,255,255,${shade / 255})`;
+  ctx.fillRect(x, y, w, h);
+}
+
+/**
+ * Painted breeze-block walls: blocks in stretcher bond (every other course shifted half a block,
+ * wrapping round the edge), each a shade lighter or darker, pitted, with dark mortar joints.
+ */
+export function createBlockworkTexture(scene: Scene, theme: BlockworkTheme): DynamicTexture {
+  const { resolution: size, mortar, pits } = theme;
+  const blockWidth = size / theme.blocksPerRepeat;
+  const courseHeight = size / theme.coursesPerRepeat;
+  const random = createRandom(theme.seed);
+  const [canvas, ctx] = createCanvas(size);
+
+  ctx.fillStyle = theme.baseColor;
+  ctx.fillRect(0, 0, size, size);
+  for (let course = 0; course < theme.coursesPerRepeat; course++) {
+    const offset = course % 2 === 0 ? 0 : blockWidth / 2;
+    const y = course * courseHeight;
+    for (let block = 0; block < theme.blocksPerRepeat; block++) {
+      const shade = (random() - 0.5) * 2 * theme.blockShadeAmount;
+      const x = block * blockWidth + offset;
+      // A block shifted past the right edge wraps round to the left.
+      for (const dx of [0, -size]) shadeRect(ctx, shade, x + dx, y, blockWidth, courseHeight);
+    }
+  }
+
+  ctx.fillStyle = rgba(pits.color, pits.opacity);
+  for (let i = 0; i < pits.count; i++) {
+    ctx.fillRect(
+      Math.floor(random() * size),
+      Math.floor(random() * size),
+      pits.sizePx,
+      pits.sizePx,
+    );
+  }
+
+  // Joints along each course's top, and at each block's left end, so the texture tiles.
+  ctx.fillStyle = rgba(mortar.color, mortar.opacity);
+  for (let course = 0; course < theme.coursesPerRepeat; course++) {
+    const y = course * courseHeight;
+    ctx.fillRect(0, y, size, mortar.widthPx);
+    const offset = course % 2 === 0 ? 0 : blockWidth / 2;
+    for (let block = 0; block < theme.blocksPerRepeat; block++) {
+      ctx.fillRect(block * blockWidth + offset, y, mortar.widthPx, courseHeight);
+    }
+  }
+
+  addNoise(ctx, size, random, theme.noiseAmount);
+  return toTexture('blockwork', canvas, scene);
+}
+
+/** A bare, sealed concrete floor: soft mottling, darker scuffs and a few hairline cracks. */
+export function createConcreteTexture(scene: Scene, theme: ConcreteTheme): DynamicTexture {
+  const { resolution: size, mottling, scuffs, cracks } = theme;
+  const random = createRandom(theme.seed);
+  const [canvas, ctx] = createCanvas(size);
+
+  ctx.fillStyle = theme.baseColor;
+  ctx.fillRect(0, 0, size, size);
+
+  const darkPatch = rgba(mottling.darkColor, mottling.darkOpacity);
+  const lightPatch = rgba(mottling.lightColor, mottling.lightOpacity);
+  for (let i = 0; i < mottling.count; i++) {
+    ctx.fillStyle = random() < mottling.darkShare ? darkPatch : lightPatch;
+    const radius = mottling.minRadiusPx + random() * (mottling.maxRadiusPx - mottling.minRadiusPx);
+    wrappedCircle(ctx, size, random() * size, random() * size, radius);
+  }
+
+  ctx.fillStyle = rgba(scuffs.color, scuffs.opacity);
+  for (let i = 0; i < scuffs.count; i++) {
+    const radius = scuffs.minRadiusPx + random() * (scuffs.maxRadiusPx - scuffs.minRadiusPx);
+    wrappedCircle(ctx, size, random() * size, random() * size, radius);
+  }
+
+  // Cracks: wandering lines, each drawn nine times over so the parts past an edge wrap round.
+  ctx.strokeStyle = rgba(cracks.color, cracks.opacity);
+  ctx.lineWidth = cracks.widthPx;
+  const wander = (cracks.wanderDegrees * Math.PI) / 180;
+  for (let i = 0; i < cracks.count; i++) {
+    const points: [number, number][] = [[random() * size, random() * size]];
+    let heading = random() * Math.PI * 2;
+    for (let j = 0; j < cracks.segments; j++) {
+      heading += (random() * 2 - 1) * wander;
+      const [x, y] = points[points.length - 1];
+      points.push([
+        x + Math.cos(heading) * cracks.segmentLengthPx,
+        y + Math.sin(heading) * cracks.segmentLengthPx,
+      ]);
+    }
+    for (const dx of [-size, 0, size]) {
+      for (const dy of [-size, 0, size]) {
+        ctx.beginPath();
+        points.forEach(([x, y], k) =>
+          k === 0 ? ctx.moveTo(x + dx, y + dy) : ctx.lineTo(x + dx, y + dy),
+        );
+        ctx.stroke();
+      }
+    }
+  }
+
+  addNoise(ctx, size, random, theme.noiseAmount);
+  return toTexture('concrete', canvas, scene);
+}
+
+/**
+ * The front of a stack of steel shelving full of archive boxes, end on: one bay between two
+ * uprights, covering the wall's whole height (`heightMetres`) once, and repeating along it.
+ */
+export function createShelvingTexture(
+  scene: Scene,
+  theme: ShelvingTheme,
+  heightMetres: number,
+): DynamicTexture {
+  const { resolution: size, uprights, shelves, boxes } = theme;
+  const random = createRandom(theme.seed);
+  const [canvas, ctx] = createCanvas(size);
+  const pxPerMetre = size / heightMetres;
+  // The top of the canvas is the ceiling, the bottom the floor.
+  const yAt = (metres: number) => size - metres * pxPerMetre;
+
+  ctx.fillStyle = theme.baseColor;
+  ctx.fillRect(0, 0, size, size);
+
+  const spacing = (heightMetres - shelves.topGapMetres - shelves.lowestMetres) / shelves.count;
+  const boxHeight = spacing * boxes.heightShare * pxPerMetre;
+  const inner = size - uprights.widthPx;
+  const boxWidth = (inner - boxes.gapPx * (boxes.perShelf + 1)) / boxes.perShelf;
+  for (let i = 0; i < shelves.count; i++) {
+    const shelfY = yAt(shelves.lowestMetres + i * spacing);
+    for (let b = 0; b < boxes.perShelf; b++) {
+      const x = uprights.widthPx / 2 + boxes.gapPx + b * (boxWidth + boxes.gapPx);
+      const top = shelfY - boxHeight;
+      ctx.fillStyle = boxes.color;
+      ctx.fillRect(x, top, boxWidth, boxHeight);
+      shadeRect(ctx, (random() - 0.5) * 2 * boxes.shadeAmount, x, top, boxWidth, boxHeight);
+      const { label, handHole } = boxes;
+      ctx.fillStyle = label.color;
+      const labelWidth = boxWidth * label.widthShare;
+      const labelHeight = boxHeight * label.heightShare;
+      ctx.fillRect(
+        x + (boxWidth - labelWidth) / 2,
+        shelfY - boxHeight * label.heightOnBoxShare - labelHeight / 2,
+        labelWidth,
+        labelHeight,
+      );
+      ctx.fillStyle = handHole.color;
+      const holeWidth = boxWidth * handHole.widthShare;
+      ctx.fillRect(
+        x + (boxWidth - holeWidth) / 2,
+        shelfY - boxHeight * handHole.heightOnBoxShare - handHole.heightPx / 2,
+        holeWidth,
+        handHole.heightPx,
+      );
+    }
+    ctx.fillStyle = shelves.color;
+    ctx.fillRect(0, shelfY, size, shelves.thicknessPx);
+  }
+
+  // Half an upright at each side, so neighbouring bays share one.
+  ctx.fillStyle = uprights.color;
+  ctx.fillRect(0, 0, uprights.widthPx / 2, size);
+  ctx.fillRect(size - uprights.widthPx / 2, 0, uprights.widthPx / 2, size);
+
+  addNoise(ctx, size, random, theme.noiseAmount);
+  return toTexture('shelving', canvas, scene);
 }
 
 /** Acoustic ceiling tiles in a metal grid. */

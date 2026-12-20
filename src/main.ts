@@ -17,11 +17,11 @@ import { createRandom, randomSeed } from './random';
 import { PlayerController } from './player';
 import { RoomHum } from './audio/roomHum';
 import { Chime } from './audio/chime';
+import { Clank } from './audio/clank';
 import { CreatureSounds } from './audio/creatureSounds';
 import { KeySounds } from './audio/keySounds';
 import { EscapeTune } from './audio/escapeTune';
 import { ESCAPE_CONFIG } from './config/escape';
-import { DEFAULT_THEME } from './config/theme';
 import { CREATURE_CONFIG } from './config/creature';
 import { setLevelTitle, setWhite } from './intoTheLight';
 import { CAMERA_CONFIG } from './config/camera';
@@ -109,12 +109,12 @@ camera.fov = Tools.ToRadians(CAMERA_CONFIG.fieldOfViewDegrees);
 const player = new PlayerController(scene, camera, canvas, { x: 0, z: 0, yaw: 0 });
 const hum = new RoomHum(levelTheme(0).audio.hum);
 const chime = new Chime(levelTheme(0).audio.chime);
+const clank = new Clank(levelTheme(0).audio.clank);
 const creatureSounds = new CreatureSounds();
 const keySounds = new KeySounds();
 const escapeTune = new EscapeTune();
 const gruntSound = new GruntSound();
-// The same on every level for now: read live from the default theme, so tuning shows at once.
-const footsteps = new Footsteps(DEFAULT_THEME.audio.footsteps);
+const footsteps = new Footsteps(levelTheme(0).audio.footsteps);
 const lookSound = new LookSound();
 const crackSound = new CrackSound();
 const caughtSound = new CaughtSound();
@@ -343,6 +343,8 @@ function startLevel(number: number, seeded?: SeededMap, rules?: RoundRules, seco
   built = buildLevel(scene, level, looks.get(number, level), random);
   hum.setTheme(theme.audio.hum);
   chime.setTheme(theme.audio.chime);
+  clank.setTheme(theme.audio.clank);
+  footsteps.setTheme(theme.audio.footsteps);
   player.reset(spawnOf(level));
   footsteps.reset();
   round.start(level, built, random, config.creature, rules, seconds);
@@ -890,6 +892,7 @@ function refresh() {
     crackSound.attach(hum.audioContext);
     caughtSound.attach(hum.audioContext);
     chime.attach(hum.audioContext);
+    clank.attach(hum.audioContext);
   }
 }
 
@@ -1064,9 +1067,11 @@ engine.runRenderLoop(() => {
   }
   minimap.setOthers(otherPlayers.drawn);
   round.update(dt);
-  // The level's far-off chime counts down only while the player is in the level.
-  if (player.isActive && !card.shown && !escaping && !movingOn && !round.isEscaping)
+  // The level's far-off chime and clank count down only while the player is in the level.
+  if (player.isActive && !card.shown && !escaping && !movingOn && !round.isEscaping) {
     chime.update(dt);
+    clank.update(dt);
+  }
   // The host passes keys on between players who touch.
   if (session?.isHost && session.inGame && !roundOver) {
     shared.update(insidePositions(), (a, b) => hasLineOfSight(level, a, b));

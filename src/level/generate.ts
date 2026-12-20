@@ -1,6 +1,7 @@
 import type { GenerationConfig } from '../config/generation';
 import type { Random } from '../random';
 import type { ChairRow } from './chairs';
+import type { WallDoor } from './doors';
 import type { LevelDefinition } from './level';
 import { STEPS, withRandomSpawn } from './randomSpawn';
 
@@ -9,6 +10,23 @@ interface Rect {
   row: number;
   width: number;
   depth: number;
+  /** The room template it was stamped from, if rooms repeat. */
+  template?: RoomTemplate;
+}
+
+/**
+ * A room shape that rooms are stamped from, so they repeat (design decision 45): its size and,
+ * if it is a stack room, which way its rows of shelving run.
+ */
+interface RoomTemplate {
+  width: number;
+  depth: number;
+  shelving?: Shelving;
+}
+
+/** A stack room's shelving: whether its rows run along the columns (east to west) or the rows. */
+interface Shelving {
+  alongCols: boolean;
 }
 
 /**
@@ -41,17 +59,24 @@ export function generateLevel(
         r.row < o.row + o.depth + config.roomGapCells &&
         o.row < r.row + r.depth + config.roomGapCells,
     );
-  const place = (count: number, minSize: number, maxSize: number): Rect[] => {
+  const place = (
+    count: number,
+    minSize: number,
+    maxSize: number,
+    templates: RoomTemplate[] = [],
+  ): Rect[] => {
     const placed: Rect[] = [];
     for (let i = 0; i < count; i++) {
       for (let attempt = 0; attempt < config.maxPlacementTries; attempt++) {
-        const width = between(minSize, maxSize);
-        const depth = between(minSize, maxSize);
-        const rect = {
+        const template = templates.length > 0 ? pick(templates) : undefined;
+        const width = template?.width ?? between(minSize, maxSize);
+        const depth = template?.depth ?? between(minSize, maxSize);
+        const rect: Rect = {
           col: between(1, cols - 1 - width),
           row: between(1, rows - 1 - depth),
           width,
           depth,
+          template,
         };
         if (overlaps(rect)) continue;
         regions.push(rect);
@@ -65,9 +90,22 @@ export function generateLevel(
     return placed;
   };
 
-  const { openAreas, rooms, corridors, lights, chairs } = config;
+  const { openAreas, rooms, corridors, lights, chairs, shelving, doors } = config;
+  // A stack room's shelving, or none: by chance, its rows along the room's longer side (either
+  // way if it is square). No random numbers are drawn when there is no shelving.
+  const drawShelving = (width: number, depth: number): Shelving | undefined => {
+    if (shelving.roomShare <= 0 || random() >= shelving.roomShare) return undefined;
+    return { alongCols: width === depth ? random() < 0.5 : width > depth };
+  };
+  // Room templates, drawn before any room, so their copies match. None unless rooms repeat.
+  const templates: RoomTemplate[] = [];
+  for (let i = 0; i < rooms.templates; i++) {
+    const width = between(rooms.minSizeCells, rooms.maxSizeCells);
+    const depth = between(rooms.minSizeCells, rooms.maxSizeCells);
+    templates.push({ width, depth, shelving: drawShelving(width, depth) });
+  }
   const areas = place(openAreas.count, openAreas.minSizeCells, openAreas.maxSizeCells);
-  const roomRects = place(rooms.count, rooms.minSizeCells, rooms.maxSizeCells);
+  const roomRects = place(rooms.count, rooms.minSizeCells, rooms.maxSizeCells, templates);
 
   // Pillars and short walls break up the open areas, kept off their edges.
   for (const area of areas) {
@@ -174,10 +212,22 @@ export function generateLevel(
       }
     }
   }
-  const floor = openCells().filter(({ col, row }) => reached.has(row * cols + col));
   for (const { col, row } of openCells()) {
     if (!reached.has(row * cols + col)) open[row][col] = false;
   }
+
+  // Shelving in stack rooms. It stands only inside a room's edge cells, which stay clear, so
+  // every way in meets the clear edge and every aisle opens onto it: nothing is cut off.
+  const shelves = new Set<number>();
+  for (const room of roomRects) {
+    const layout = room.template ? room.template.shelving : drawShelving(room.width, room.depth);
+    if (!layout) continue;
+    for (const { col, row } of shelvingCells(room, layout, shelving)) {
+      open[row][col] = false;
+      shelves.add(row * cols + col);
+    }
+  }
+  const floor = openCells();
 
   // Ceiling lights, spread evenly: visit the floor in random order and place a light wherever
   // none is too close. Then thin them out in a few dark patches.
@@ -218,7 +268,7 @@ export function generateLevel(
   const grid = open.map((line, row) =>
     line
       .map((isOpen, col) => {
-        if (!isOpen) return '#';
+        if (!isOpen) return shelves.has(row * cols + col) ? 'H' : '#';
         const key = row * cols + col;
         return litKeys.has(key) ? 'L' : dead.has(key) ? 'd' : '.';
       })
@@ -229,6 +279,14 @@ export function generateLevel(
   // so a level without chairs makes the same maps as before them.
   const chairRows = chairs.wallShare > 0 ? placeChairs(roomRects, open, chairs, random) : [];
 
+  // Doors to nowhere, on plain walls. None drawn when there are none, as for the chairs.
+  const isPlainWall = (col: number, row: number) =>
+    !open[row][col] && !shelves.has(row * cols + col);
+  const wallDoors =
+    doors.count > 0
+      ? placeDoors(floor, isPlainWall, chairRows, doors.count, config.maxPlacementTries, random)
+      : [];
+
   // Start somewhere random, facing down the longest open stretch.
   return withRandomSpawn(
     {
@@ -238,9 +296,70 @@ export function generateLevel(
       spawnFacing: 'north', // Replaced by withRandomSpawn.
       grid,
       chairRows,
+      doors: wallDoors,
     },
     random,
   );
+}
+
+/**
+ * The cells of a stack room's shelving (design decision 45): rows one cell thick across the
+ * room's inner cells (inside its edge cells), along its columns or its rows, with a one-cell
+ * aisle between rows, each row broken by a one-cell cross-aisle every `crossAisleEveryCells`. A
+ * room whose inner part is narrower than `minInnerCells` gets none.
+ */
+export function shelvingCells(
+  room: { col: number; row: number; width: number; depth: number },
+  layout: { alongCols: boolean },
+  settings: GenerationConfig['shelving'],
+): { col: number; row: number }[] {
+  const innerWidth = room.width - 2;
+  const innerDepth = room.depth - 2;
+  if (Math.min(innerWidth, innerDepth) < settings.minInnerCells) return [];
+  // `length` runs along each row of shelving, `across` from one row to the next.
+  const length = layout.alongCols ? innerWidth : innerDepth;
+  const across = layout.alongCols ? innerDepth : innerWidth;
+  const every = settings.crossAisleEveryCells;
+  const cells: { col: number; row: number }[] = [];
+  for (let a = 0; a < across; a += 2) {
+    for (let l = 0; l < length; l++) {
+      if (every > 0 && (l + 1) % (every + 1) === 0) continue;
+      cells.push(
+        layout.alongCols
+          ? { col: room.col + 1 + l, row: room.row + 1 + a }
+          : { col: room.col + 1 + a, row: room.row + 1 + l },
+      );
+    }
+  }
+  return cells;
+}
+
+/**
+ * Doors to nowhere (design decision 45): each on an edge of a random floor cell with a plain wall
+ * beyond it, at most one to a cell and none in a cell with a row of chairs.
+ */
+function placeDoors(
+  floor: { col: number; row: number }[],
+  isPlainWall: (col: number, row: number) => boolean,
+  chairRows: ChairRow[],
+  count: number,
+  maxTries: number,
+  random: Random,
+): WallDoor[] {
+  const taken = new Set(chairRows.map((c) => `${c.col},${c.row}`));
+  const doors: WallDoor[] = [];
+  for (let i = 0; i < count; i++) {
+    for (let attempt = 0; attempt < maxTries; attempt++) {
+      const { col, row } = floor[Math.floor(random() * floor.length)];
+      const step = STEPS[Math.floor(random() * STEPS.length)];
+      const key = `${col},${row}`;
+      if (taken.has(key) || !isPlainWall(col + step.dCol, row + step.dRow)) continue;
+      taken.add(key);
+      doors.push({ col, row, side: step.facing });
+      break;
+    }
+  }
+  return doors;
 }
 
 /**

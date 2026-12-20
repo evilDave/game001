@@ -20,6 +20,11 @@ export const GENERATION_CONFIG = {
     count: 45,
     minSizeCells: 2,
     maxSizeCells: 5,
+    /**
+     * Room shapes the rooms are stamped from, so rooms repeat (design decision 45): each has a
+     * size and, if it is a stack room, its shelving. 0: every room is its own size.
+     */
+    templates: 0,
   },
   openAreas: {
     count: 5,
@@ -48,6 +53,23 @@ export const GENERATION_CONFIG = {
     wallShare: 0,
     /** Share of rows turned to face the wall instead of the room, 0 to 1. */
     facingWallShare: 0.3,
+  },
+  /**
+   * Stack rooms: rows of shelving across a room's inner cells, one cell thick with a one-cell
+   * aisle between them, leaving the cells along the room's edge clear (design decision 45).
+   */
+  shelving: {
+    /** Share of rooms (or of room templates) that are stack rooms, 0 to 1 (0: no shelving). */
+    roomShare: 0,
+    /** Narrowest a room's inner part (inside its edge cells) may be for shelving, cells. */
+    minInnerCells: 3,
+    /** A row of shelving is broken by a one-cell cross-aisle after this many cells. */
+    crossAisleEveryCells: 5,
+  },
+  /** Doors to nowhere on plain walls (design decision 45; their look is the theme's `doors`). */
+  doors: {
+    /** Doors on the map (0: none). */
+    count: 0,
   },
   lights: {
     /** Closest two ceiling lights may be, cells (counting diagonals). 2 means never side by side. */

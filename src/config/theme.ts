@@ -132,6 +132,89 @@ export interface LinoTheme extends TextureBase {
   };
 }
 
+/**
+ * Painted breeze-block walls: blocks laid in stretcher bond (each course shifted half a block),
+ * with recessed mortar joints, all painted one colour. Tiles along and up the wall like wallpaper,
+ * every metresPerRepeat; a repeat holds whole blocks and courses so it tiles seamlessly.
+ */
+export interface BlockworkTheme extends TextureBase {
+  /** Blocks along one texture repeat. */
+  blocksPerRepeat: number;
+  /** Courses (rows of blocks) up one texture repeat. */
+  coursesPerRepeat: number;
+  /** The mortar joints between blocks: darker lines of shadow. */
+  mortar: { color: string; widthPx: number; opacity: number };
+  /** How much each block's brightness differs from the next, at most, 0 to 255. */
+  blockShadeAmount: number;
+  /** Small pits in the blocks' faces, showing through the paint. */
+  pits: { count: number; sizePx: number; color: string; opacity: number };
+}
+
+/**
+ * A bare, sealed concrete floor: large soft mottling, darker scuffed patches and a few fine
+ * hairline cracks.
+ */
+export interface ConcreteTheme extends TextureBase {
+  /** Large soft patches, lighter and darker. */
+  mottling: CarpetTheme['mottling'];
+  /** Darker, scuffed patches where feet and trolleys have worn it. */
+  scuffs: {
+    count: number;
+    minRadiusPx: number;
+    maxRadiusPx: number;
+    color: string;
+    opacity: number;
+  };
+  /** Hairline cracks: wandering lines of a few short segments, wrapping round the edges. */
+  cracks: {
+    count: number;
+    segments: number;
+    segmentLengthPx: number;
+    /** Most a crack turns at each segment, degrees. */
+    wanderDegrees: number;
+    widthPx: number;
+    color: string;
+    opacity: number;
+  };
+}
+
+/**
+ * The front of a stack of steel shelving full of archive boxes, from floor to ceiling: a shelving
+ * cell's faces (an `H` in the grid, design decision 45). Like paint, the texture covers the
+ * wall's whole height once, and repeats along it every metresPerRepeat (one bay, between two
+ * uprights). baseColor is the dark gap behind the boxes.
+ */
+export interface ShelvingTheme extends TextureBase {
+  /** The steel uprights at each side of a bay. */
+  uprights: { color: string; widthPx: number };
+  /** The shelves, evenly spaced from the floor to just under the ceiling. */
+  shelves: {
+    count: number;
+    color: string;
+    /** Thickness of a shelf's front edge, pixels. */
+    thicknessPx: number;
+    /** Height of the lowest shelf above the floor, metres. */
+    lowestMetres: number;
+    /** Gap left between the top shelf's boxes and the ceiling, metres. */
+    topGapMetres: number;
+  };
+  /** The archive boxes standing on each shelf, end on. */
+  boxes: {
+    perShelf: number;
+    color: string;
+    /** How much each box's brightness differs from the next, at most, 0 to 255. */
+    shadeAmount: number;
+    /** Box height as a share of the space between shelves, 0 to 1. */
+    heightShare: number;
+    /** Gap between neighbouring boxes, pixels. */
+    gapPx: number;
+    /** The small white label on each box's end. */
+    label: { color: string; widthShare: number; heightShare: number; heightOnBoxShare: number };
+    /** The hand hole near the top of each box's end. */
+    handHole: { color: string; widthShare: number; heightPx: number; heightOnBoxShare: number };
+  };
+}
+
 export interface CeilingTheme extends TextureBase {
   /** Ceiling tiles across one texture repeat (in each direction). */
   tilesPerRepeat: number;
@@ -223,6 +306,45 @@ export interface ChimeTheme {
   /** Muffles it, as if through walls: a low-pass filter, Hz. */
   lowpassHz: number;
   /** A faint echo, as in a large empty room. */
+  echo: { delaySeconds: number; feedback: number; gain: number };
+}
+
+/**
+ * Now and then, far off, a heavy metal clank, like a rolling shelf stopping against another: a
+ * dull knock of a few clashing tones and a low thud, then a short rattle, muffled and echoing,
+ * from no particular direction. Silent with a volume of 0 (Levels 0 and 1).
+ */
+export interface ClankTheme {
+  /** Loudness, 0 to 1; 0 is no clank. */
+  volume: number;
+  /** Time between one clank and the next, at random between these, seconds. */
+  minGapSeconds: number;
+  maxGapSeconds: number;
+  /** The knock: metal tones that clash (not multiples of one another), and how long they ring. */
+  knock: { partials: { hz: number; gain: number }[]; decaySeconds: number };
+  /** A low thud under the knock: a tone falling from startHz to endHz. */
+  thud: { startHz: number; endHz: number; gain: number; decaySeconds: number };
+  /** A burst of noise at the knock's start, the strike itself. */
+  strike: { bandHz: number; q: number; gain: number; decaySeconds: number };
+  /** The rattle after it: a few quick, fading ticks. */
+  rattle: {
+    count: number;
+    /** Time from the knock to the first tick, seconds. */
+    delaySeconds: number;
+    /** Time from one tick to the next, seconds. */
+    spacingSeconds: number;
+    gain: number;
+    /** Each tick's loudness against the one before, 0 to 1. */
+    falloff: number;
+    bandHz: number;
+    q: number;
+    decaySeconds: number;
+  };
+  /** Length of the noise the strike and rattle are cut from, seconds. */
+  noiseSeconds: number;
+  /** Muffles it, as if through walls: a low-pass filter, Hz. */
+  lowpassHz: number;
+  /** An echo, as in a large concrete room. */
   echo: { delaySeconds: number; feedback: number; gain: number };
 }
 
@@ -411,28 +533,80 @@ export interface ChairsTheme {
   objectMarginMetres: number;
 }
 
+/**
+ * Doors to nowhere (design decision 45): closed steel doors in frames, flat against plain walls,
+ * that never open. Placed by the map generator (GenerationConfig.doors); built of boxes and lit
+ * like the office objects.
+ */
+export interface DoorsTheme {
+  /** What looking closer at a door says. */
+  message: string;
+  /** The door leaf. */
+  widthMetres: number;
+  heightMetres: number;
+  /** How far the leaf stands out from the wall, metres. */
+  thicknessMetres: number;
+  color: string;
+  /** The frame round the top and sides of the leaf. */
+  frame: { color: string; widthMetres: number; depthMetres: number };
+  /** The lever handle. */
+  handle: {
+    color: string;
+    lengthMetres: number;
+    thicknessMetres: number;
+    /** How far it stands out from the leaf, metres. */
+    standOffMetres: number;
+    /** Height above the floor, metres. */
+    heightMetres: number;
+    /** Distance of its pivot in from the leaf's edge, metres. */
+    insetMetres: number;
+  };
+  /** The scuffed metal plate along the bottom of the leaf. */
+  kickPlate: { color: string; heightMetres: number; thicknessMetres: number };
+}
+
 export interface LevelTheme {
   lighting: LightingTheme;
   chairs: ChairsTheme;
+  doors: DoorsTheme;
   props: PropsTheme;
   exitDoor: ExitDoorTheme;
   textures: {
-    /** What covers the walls: wallpaper, or paint. */
-    wallKind: 'wallpaper' | 'paint';
+    /** What covers the walls: wallpaper, paint, or painted blockwork. */
+    wallKind: 'wallpaper' | 'paint' | 'blockwork';
     wallpaper: WallpaperTheme;
     paint: PaintTheme;
+    blockwork: BlockworkTheme;
+    /** The faces of shelving cells (`H` in the grid). */
+    shelving: ShelvingTheme;
     wallWear: WallWearTheme;
-    /** What covers the floor: carpet, or lino tiles. */
-    floorKind: 'carpet' | 'lino';
+    /** What covers the floor: carpet, lino tiles, or bare concrete. */
+    floorKind: 'carpet' | 'lino' | 'concrete';
     carpet: CarpetTheme;
     lino: LinoTheme;
+    concrete: ConcreteTheme;
     ceiling: CeilingTheme;
   };
   audio: {
     hum: HumTheme;
     footsteps: FootstepsTheme;
     chime: ChimeTheme;
+    clank: ClankTheme;
   };
+}
+
+/** The settings of the wall covering a theme uses. */
+export function wallCovering(textures: LevelTheme['textures']): TextureBase {
+  return { wallpaper: textures.wallpaper, paint: textures.paint, blockwork: textures.blockwork }[
+    textures.wallKind
+  ];
+}
+
+/** The settings of the floor covering a theme uses. */
+export function floorCovering(textures: LevelTheme['textures']): TextureBase {
+  return { carpet: textures.carpet, lino: textures.lino, concrete: textures.concrete }[
+    textures.floorKind
+  ];
 }
 
 /** The standard Level 0 look: an ordinary, slightly worn office. */
@@ -478,6 +652,24 @@ export const DEFAULT_THEME: LevelTheme = {
     facingWallGapMetres: 0.12,
     objectMarginMetres: 0.15,
   },
+  // Used by levels with doors to nowhere (GenerationConfig.doors); Level 0 has none.
+  doors: {
+    message: "It's locked.",
+    widthMetres: 0.9,
+    heightMetres: 2.0,
+    thicknessMetres: 0.025,
+    color: '#7c8084',
+    frame: { color: '#5c6064', widthMetres: 0.05, depthMetres: 0.04 },
+    handle: {
+      color: '#a8aaaa',
+      lengthMetres: 0.13,
+      thicknessMetres: 0.022,
+      standOffMetres: 0.05,
+      heightMetres: 1.0,
+      insetMetres: 0.08,
+    },
+    kickPlate: { color: '#8e9090', heightMetres: 0.25, thicknessMetres: 0.003 },
+  },
   textures: {
     wallKind: 'wallpaper',
     floorKind: 'carpet',
@@ -512,6 +704,45 @@ export const DEFAULT_THEME: LevelTheme = {
       rail: { color: '#d8dccd', heightMetres: 0.05 },
       rollerMarks: { count: 14, widthPx: 30, color: '#ffffff', opacity: 0.035 },
       noiseAmount: 8,
+    },
+    // Used by levels with blockwork walls (wallKind 'blockwork'); Level 0 has wallpaper. Blocks
+    // of 440 by 215 mm with 10 mm joints: 4 blocks along and 8 courses up 1.8 m.
+    blockwork: {
+      metresPerRepeat: 1.8,
+      resolution: 1024,
+      seed: 7,
+      baseColor: '#8c8e8c',
+      blocksPerRepeat: 4,
+      coursesPerRepeat: 8,
+      mortar: { color: '#3a3c3a', widthPx: 5, opacity: 0.55 },
+      blockShadeAmount: 8,
+      pits: { count: 6000, sizePx: 2, color: '#4a4c4a', opacity: 0.35 },
+      noiseAmount: 10,
+    },
+    // The faces of shelving cells (`H` in the grid); Level 0 has none.
+    shelving: {
+      metresPerRepeat: 1,
+      resolution: 512,
+      seed: 9,
+      baseColor: '#1c1c1a',
+      uprights: { color: '#6a6e70', widthPx: 14 },
+      shelves: {
+        count: 6,
+        color: '#7a7e80',
+        thicknessPx: 7,
+        lowestMetres: 0.08,
+        topGapMetres: 0.2,
+      },
+      boxes: {
+        perShelf: 3,
+        color: '#b09a74',
+        shadeAmount: 14,
+        heightShare: 0.82,
+        gapPx: 4,
+        label: { color: '#e8e4d8', widthShare: 0.45, heightShare: 0.18, heightOnBoxShare: 0.45 },
+        handHole: { color: '#2a2622', widthShare: 0.35, heightPx: 7, heightOnBoxShare: 0.82 },
+      },
+      noiseAmount: 10,
     },
     // Every kind of wear has the same strength, so none stands out over the others.
     wallWear: {
@@ -580,6 +811,34 @@ export const DEFAULT_THEME: LevelTheme = {
         lightOpacity: 0.4,
       },
       noiseAmount: 10,
+    },
+    // Used by levels with concrete floors (floorKind 'concrete'); Level 0 has carpet.
+    concrete: {
+      metresPerRepeat: 4,
+      resolution: 1024,
+      seed: 8,
+      baseColor: '#8a8a86',
+      mottling: {
+        count: 90,
+        minRadiusPx: 60,
+        maxRadiusPx: 260,
+        darkShare: 0.5,
+        darkColor: '#5a5a56',
+        darkOpacity: 0.06,
+        lightColor: '#b0b0aa',
+        lightOpacity: 0.05,
+      },
+      scuffs: { count: 40, minRadiusPx: 10, maxRadiusPx: 50, color: '#4a4a46', opacity: 0.05 },
+      cracks: {
+        count: 4,
+        segments: 14,
+        segmentLengthPx: 22,
+        wanderDegrees: 35,
+        widthPx: 1.5,
+        color: '#3a3a36',
+        opacity: 0.5,
+      },
+      noiseAmount: 14,
     },
     ceiling: {
       metresPerRepeat: 1.2,
@@ -784,6 +1043,35 @@ export const DEFAULT_THEME: LevelTheme = {
       ],
       lowpassHz: 1400,
       echo: { delaySeconds: 0.32, feedback: 0.35, gain: 0.4 },
+    },
+    clank: {
+      volume: 0,
+      minGapSeconds: 30,
+      maxGapSeconds: 90,
+      knock: {
+        partials: [
+          { hz: 143, gain: 1 },
+          { hz: 331, gain: 0.55 },
+          { hz: 587, gain: 0.3 },
+          { hz: 1123, gain: 0.12 },
+        ],
+        decaySeconds: 0.9,
+      },
+      thud: { startHz: 95, endHz: 45, gain: 0.9, decaySeconds: 0.35 },
+      strike: { bandHz: 900, q: 0.8, gain: 0.6, decaySeconds: 0.08 },
+      rattle: {
+        count: 5,
+        delaySeconds: 0.12,
+        spacingSeconds: 0.07,
+        gain: 0.35,
+        falloff: 0.65,
+        bandHz: 1800,
+        q: 2,
+        decaySeconds: 0.05,
+      },
+      noiseSeconds: 1,
+      lowpassHz: 900,
+      echo: { delaySeconds: 0.38, feedback: 0.4, gain: 0.5 },
     },
   },
 };
